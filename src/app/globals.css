@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
+
+:root {
+  /* Design tokens — DESIGN.md §3 */
+  --ivory: #f8f5f0;
+  --stone: #eae4db;
+  --charcoal: #1d1b1a;
+  --taupe: #6e665e;
+  --hairline: #d9d1c6;
+  --brand-red: #a4292b;
+  --whatsapp: #25d366;
+
+  --background: var(--ivory);
+  --foreground: var(--charcoal);
+
+  /* Font families — DESIGN.md §4, loaded with next/font */
+  --font-heading: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-body: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--ivory);
+  }
+
+  body {
+    background-color: var(--ivory);
+    color: var(--charcoal);
+    font-family: var(--font-body);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+  }
+}

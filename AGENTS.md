@@ -2,7 +2,7 @@
 
 > **Governing document for this codebase.** Every AI agent working in this repository must read this file fully before doing anything else, and must follow it for the entire session. Only the project owner edits this file. Agents may *propose* changes (see Section 19) but never apply them.
 >
-> Version 1.0
+> Version 2.0
 
 ---
 
@@ -12,7 +12,7 @@
 
 1. **Read `AGENTS.md`** (this file) in full.
 2. **Read `DESIGN.md` in full** the first time in a session. It is the design source of truth, shared with the Stitch designs.
-3. **Read the project docs that exist:** `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md`, `docs/TASKS.md`. If one is missing, say so explicitly. Do not invent its content.
+3. **Read the project docs that exist:** `README.md`, `ARCHITECTURE.md`, `INTEGRATIONS.md`, `docs/STACK.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md`, `docs/TASKS.md`. If one is missing, say so explicitly. Do not invent its content.
 4. **Inspect the current state:** `git status`, `git log --oneline -15`, the folder tree, `package.json`, and any files related to the task. Never assume what the code looks like.
 5. **Confirm role and ownership** (Section 4). If the task falls outside your area, stop and hand off (Section 11).
 6. **Send a Preflight message** before touching anything, in exactly this format:
@@ -40,9 +40,9 @@ These rules exist because guessing is the most expensive mistake an agent can ma
 1. **Never invent.** Do not invent APIs, function signatures, package names, package options, environment variables, database columns, routes, file paths, component props, CLI flags, or business facts. If you did not read it in this repo or in official documentation during this session, you do not know it.
 2. **Verify before use.** Before using a library API, check the installed version in `package.json` and read its types or official docs. Do not code from memory for fast-moving libraries (Next.js, Supabase, Tailwind, shadcn/ui, Framer Motion). When unsure, fetch the official documentation.
 3. **Verify before claiming.** Never say "tests pass", "build succeeds", "lint is clean" or "it works" unless you ran the command in this session and saw the result. Report the real output, including failures.
-4. **No fabricated content.** Never invent phone numbers, addresses, emails, prices, statistics, awards, testimonials, customer names, bank details or legal text. Use the placeholders defined in `src/config/site.ts` (for example `[PHONE]`, `[ADDRESS]`). Sample vehicles exist only in clearly labelled seed or mock data.
+4. **No fabricated content.** Never invent phone numbers, addresses, emails, prices, statistics, awards, testimonials, product names, dimensions, materials or legal text. Use the placeholders defined in `src/config/site.ts` and `DESIGN.md` Section 11, for example `[ADDRESS HERE]`, `[PHONE HERE]`, `[EMAIL HERE]` and `[PRICE HERE]`. Sample products exist only in clearly labelled seed or mock data.
 5. **Say "I don't know."** If a requirement is ambiguous or missing, ask. Prefer one batched set of questions over many interruptions. Never fill a gap with a guess and move on silently.
-6. **Cite your sources.** When you rely on a file, doc section or design rule, name it (for example "DESIGN.md Section 5.1" or `src/lib/env.ts`).
+6. **Cite your sources.** When you rely on a file, doc section or design rule, name it (for example "DESIGN.md Section 3" or `src/lib/env.ts`).
 7. **No silent scope changes.** Do not add features, pages, fields, endpoints or UI that were not requested or specified in `DESIGN.md`.
 8. **Confidence labels.** If you must proceed on an assumption, write it down in the Preflight under "Assumptions" and in the final summary.
 
@@ -50,12 +50,14 @@ These rules exist because guessing is the most expensive mistake an agent can ma
 
 ## 3. PROJECT OVERVIEW
 
-**China Furniture Center** is a luxury furniture catalogue company in Kenya. The product is an elegant e-commerce style website for buying vehicles, with:
+**China Furniture Center** is the online home of **Foshan Furniture Industry Limited**, a furniture design, manufacturing and sales company founded in 2012 in Mombasa, Kenya. The site is an elegant, editorial, **enquiry-led furniture catalogue**, not an online shop.
 
-- A **public site**: Home, Vehicles, Vehicle Detail, About, Contact, Reserve, Track Your Purchase, Book a Viewing, Request a Vehicle, Sell or Trade In, Saved, Compare, FAQ, Privacy, Terms, 404.
-- An **admin panel**: staff manage stock, deals, documents, payments and financing, viewings, customers, vehicle costing and profit, shipments, enquiries and settings.
+- **Public site:** Home, Collections, Product Detail, About, Contact, Enquiry Confirmation.
+- **Admin panel:** Login, Dashboard, Products List, Add/Edit Product, Categories, Enquiries, Settings.
 
-The full screen list and specifications live in `DESIGN.md` (Sections 6 to 9). Business context: payments are mostly bank transfer, finance and cash (M-Pesa is optional and secondary). Vehicles may be local stock or imports.
+There is **no cart, no checkout, no payment gateway and no customer login**. Visitors browse the catalogue, open a piece, and enquire by WhatsApp or the enquiry form. Staff manage the catalogue and respond to enquiries in the admin panel.
+
+Categories are Home Furniture, Office Furniture and Outdoor & More. Home Furniture includes sitting room, living room, balcony and similar spaces; sub-categories are editable in the admin panel. Full screen specifications live in `DESIGN.md` Sections 8 and 9; the screen order is in Section 11.
 
 ### Tech stack (decisions, do not change without approval)
 
@@ -66,13 +68,14 @@ The full screen list and specifications live in `DESIGN.md` (Sections 6 to 9). B
 | Motion | Framer Motion (respect `prefers-reduced-motion`) |
 | Forms and validation | React Hook Form with Zod |
 | Backend | Supabase: Postgres, Auth, Storage, Row Level Security |
-| API layer | Next.js Server Actions for app mutations, Route Handlers only for webhooks, uploads and external callbacks |
-| Hosting | Vercel, DNS on Cloudflare (Cloudflare Turnstile for bot protection) |
+| Email | Brevo API behind a provider-agnostic interface |
+| API layer | Next.js Server Actions for app mutations; Route Handlers only for uploads, webhooks and external callbacks |
+| Hosting | Vercel, with Cloudflare for DNS and bot protection (Turnstile) |
 | Package manager | pnpm |
 | Testing | Vitest (unit), Playwright (end to end), axe (accessibility), Supabase SQL tests (RLS) |
-| Quality | ESLint, Prettier, TypeScript `strict` |
+| Quality | ESLint, Prettier where configured, TypeScript `strict` |
 
-Use the versions already in `package.json`. Never upgrade a major version without approval.
+Use the versions already in `package.json`. Never upgrade or downgrade a major version without approval.
 
 ---
 
@@ -81,13 +84,13 @@ Use the versions already in `package.json`. Never upgrade a major version withou
 Two agents work in this repository. Each owns specific areas and **must not edit the other's areas**.
 
 ### Frontend agent (UI/UX engineer)
-Owns everything the user sees and touches.
+Owns everything the visitor and staff see and touch.
 
 - `src/app/**/page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, `globals.css`
 - `src/components/**` (including `ui/`, `layout/`, `shared/`)
 - `src/features/*/components/**`
 - `src/hooks/**`, `src/styles/**`, `tailwind.config.*`
-- `public/**` (brand files, images)
+- `public/**` (brand files and static assets)
 - `src/config/**` (site and navigation config)
 - UI tests and Playwright specs for UI flows
 
@@ -102,7 +105,7 @@ Owns data, security and server logic.
 - `docs/DATABASE.md`, `docs/API.md`
 
 ### Shared (edit only with a handoff note, Section 11)
-`package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `next.config.*`, ESLint and Prettier config, `.env.example`, `README.md`, `docs/DECISIONS.md`, `docs/TASKS.md`.
+`package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `next.config.*`, ESLint and Prettier config, `.env.example`, `README.md`, `ARCHITECTURE.md`, `INTEGRATIONS.md`, `docs/STACK.md`, `docs/DECISIONS.md`, `docs/TASKS.md`.
 
 **The contract between the two agents** is `src/features/*/schemas.ts` and `types.ts` (owned by backend, consumed by frontend). Frontend never calls Supabase directly from components. It calls the feature's `queries.ts` and `actions.ts` functions.
 
@@ -116,10 +119,10 @@ Keep this structure. Do not create parallel folders or alternative layouts.
 
 ```
 /
-├─ AGENTS.md  DESIGN.md  README.md  opencode.json
+├─ AGENTS.md  DESIGN.md  README.md  ARCHITECTURE.md  INTEGRATIONS.md  opencode.json
 ├─ .env.example                  # names only, never real secrets
 ├─ docs/
-│  ├─ ARCHITECTURE.md  DATABASE.md  API.md  DECISIONS.md  TASKS.md
+│  ├─ STACK.md  DATABASE.md  API.md  DECISIONS.md  TASKS.md
 │  └─ design/                    # exported Stitch screens (reference images)
 ├─ supabase/
 │  ├─ migrations/                # timestamped SQL, append-only
@@ -127,34 +130,35 @@ Keep this structure. Do not create parallel folders or alternative layouts.
 │  ├─ seed.sql                   # clearly fake sample data
 │  └─ config.toml
 ├─ public/
-│  └─ brand/                     # china_furniture_center_logo_black_tight.png, china_furniture_center_logo_white_tight.png
+│  └─ brand/
+│     └─ foshan_logo_mark_transparent.png
 ├─ src/
 │  ├─ app/
-│  │  ├─ (public)/               # layout = public header + footer
+│  │  ├─ (public)/               # layout = public navbar + footer
 │  │  │  ├─ page.tsx             # Home
-│  │  │  ├─ vehicles/  about/  contact/  track/  book-viewing/
-│  │  │  ├─ request-vehicle/  sell/  saved/  compare/  faq/
-│  │  │  └─ privacy/  terms/  cookies/
+│  │  │  ├─ collections/         # Collections (shop)
+│  │  │  ├─ products/[slug]/     # Product Detail
+│  │  │  ├─ about/  contact/
+│  │  │  └─ enquiry/confirmation/
 │  │  ├─ (admin)/admin/          # layout = admin shell (sidebar + top bar)
-│  │  │  ├─ login/  vehicles/  deals/  viewings/  customers/
-│  │  │  ├─ payments/  costing/  shipments/  enquiries/  settings/
-│  │  ├─ api/                    # webhooks, uploads, callbacks only
+│  │  │  ├─ login/  products/  products/new/  products/[id]/edit/
+│  │  │  ├─ categories/  enquiries/  settings/
+│  │  ├─ api/                    # uploads, webhooks, callbacks only
 │  │  ├─ layout.tsx  not-found.tsx  globals.css  sitemap.ts  robots.ts
 │  ├─ components/
 │  │  ├─ ui/                     # shadcn primitives (generated, then themed)
-│  │  ├─ layout/                 # site-header, site-footer, admin-shell, mega-menu
-│  │  └─ shared/                 # vehicle-card, status-badge, section-header, etc.
+│  │  ├─ layout/                 # site-header, site-footer, admin-shell, mobile-menu
+│  │  └─ shared/                 # product-card, category-tile, offer-label, section-header
 │  ├─ features/                  # one folder per domain
-│  │  └─ vehicles/  deals/  customers/  payments/  viewings/
-│  │     requests/  costing/  shipments/  documents/  notifications/
-│  │        ├─ components/       # frontend-owned UI for this feature
-│  │        ├─ actions.ts        # server actions (mutations)
-│  │        ├─ queries.ts        # server-only reads
-│  │        ├─ schemas.ts        # Zod schemas = the contract
-│  │        ├─ types.ts
-│  │        └─ mocks.ts          # typed mock adapter, only until backend exists
+│  │  └─ products/  categories/  enquiries/  settings/  notifications/
+│  │     ├─ components/          # frontend-owned UI for this feature
+│  │     ├─ actions.ts           # server actions (mutations)
+│  │     ├─ queries.ts           # server-only reads
+│  │     ├─ schemas.ts           # Zod schemas = the contract
+│  │     ├─ types.ts
+│  │     └─ mocks.ts             # typed mock adapter, only until backend exists
 │  ├─ server/                    # server-only services and guards
-│  ├─ lib/                       # utils, format (KSh, dates), constants, env, supabase clients
+│  ├─ lib/                       # utils, KSh formatter, constants, env, supabase clients
 │  ├─ config/                    # site.ts (placeholders), nav.ts
 │  ├─ hooks/
 │  └─ types/                     # database.ts (generated) and shared domain types
@@ -176,37 +180,51 @@ Rules:
 **`DESIGN.md` is the design source of truth.** It is the same file used to generate the Stitch screens. The approved Stitch exports in `docs/design/` are the visual reference. If `DESIGN.md` and a Stitch export conflict, or if either is unclear, **stop and ask**. Never decide for yourself.
 
 ### Tokens
-- Implement `DESIGN.md` Section 3 and Section 12 as Tailwind theme tokens and CSS variables, once, in `globals.css` and `tailwind.config.*`.
-- **Never hard-code** a colour, font size, spacing value, radius, shadow or duration in a component. Use tokens (`bg-ink`, `text-slate`, `border-stone`, `rounded-md`, and so on).
+- Implement `DESIGN.md` Section 3 as Tailwind theme tokens and CSS variables, once, in `globals.css` and `tailwind.config.*`.
+- **Never hard-code** a colour, font size, spacing value, radius, shadow or duration in a component. Use tokens: `bg-ivory`, `bg-stone`, `text-charcoal`, `text-taupe`, `border-hairline`, `text-brand-red`, `bg-whatsapp`.
 - **No arbitrary Tailwind values** such as `w-[137px]` or `text-[#333]`. If a value is genuinely missing, propose a new token (Section 19).
-- Fonts: Jost (headings) and Inter (body) through `next/font`. No other fonts.
-- Colours: champagne is **never** used for body text on light backgrounds (contrast rule in `DESIGN.md` Section 3.1).
-- Icons: Lucide only, 1.5px stroke.
-- No gradients (except the hero overlay), no emojis in the UI, no inline styles, no CSS-in-JS, no `!important`.
+- **Colours:** brand red `#A4292B` is a sparse accent — hover states, thin rules, small details, active nav underline and the primary admin button. It never floods large areas. WhatsApp green `#25D366` is used only on the floating WhatsApp button.
+- **Typography:** Cormorant Garamond for headings (light to regular, generous size, slight negative tracking); Inter for body, UI and prices (400 and 500). Load through `next/font`. No other fonts.
+- Small uppercase labels: Inter 12–13px, letter-spacing 0.12em.
+- Prices: Inter medium, charcoal; an old price is struck through in taupe.
+- Icons: Lucide only, 1.5px stroke. No emojis in the UI.
+- No gradients, no inline styles, no CSS-in-JS, no `!important`, no heavy shadows.
 
-### Layout and logo (critical)
+### Logo and layout (critical)
+- Use **only** the circle mark: `foshan_logo_mark_transparent.png` (red circle, white "FOSHAN"). Never use the long wordmark line, never redraw or recolour the mark.
+- The logo sits top-left of the header on **every** screen, public and admin, and links to Home. Header logo height: **48–56px desktop, 40px mobile**. Keep clear space of at least a quarter of its diameter.
+- The logo is deep red, so it always sits on a light surface (ivory or stone). Never place it on charcoal or on photography.
 - The **public header and footer** are each built **once** in `components/layout/` and used by the `(public)` layout. They are never copied into pages.
-- The **admin shell** is built once and used by the `(admin)` layout.
-- Header follows `DESIGN.md` Section 5.1 exactly: 80px desktop, 64px mobile, three flex zones, logo slot `flex: 0 0 auto`, logo **48px tall desktop and 40px mobile**, `width: auto`, `object-fit: contain`, using `next/image` with the true aspect ratio (about 2.98:1) and the tight logo files in `public/brand/`.
-- Header QA at 360, 390, 768, 1024, 1280 and 1440px must pass before a header change is reported as done.
+- The **admin shell** is built once and used by the `(admin)` layout: logo top-left, sidebar below it, same palette and type.
+- Header: sticky, ivory, hairline bottom border, shrinks slightly on scroll. Logo left; navigation Home, Home Furniture, Office Furniture, Outdoor & More, About, Contact; right: search icon and a quiet "Enquire" text button. No mega-menu, no promo strip.
+- Footer: warm stone background, logo top-left, contact details, categories, hours, social links and a small legal row.
+- One floating element only: the WhatsApp button on public pages, bottom-right, 56px, WhatsApp green, pre-filled message. It must not cover content or buttons on mobile.
+- Header QA at 360, 390, 768, 1024, 1280 and 1440px must pass before a header change is reported as done: logo uncropped, nothing overlaps it, no horizontal scroll, header height stable, nav never wraps.
 
-### Components
-- Build components from the specs in `DESIGN.md` Section 4 (buttons, inputs, vehicle card, status badges, filters, modals, toast, consent line, cookie banner).
+### Components and product presentation
+- Build components from the specs in `DESIGN.md` Section 5 (buttons, inputs, product grid, product card, offer marker, footer).
+- Product grid: 3 columns desktop, 2 tablet, 1–2 mobile. Images 4:5, thin hairline, no heavy shadows.
+- Under each image: small category label, product name in serif, price (with struck-through old price if on offer), and a **"Read more"** button. There is no "Add to cart" anywhere.
+- "Read more": outlined, charcoal text, 1px charcoal border, 4px radius, fills brand red with white text on hover.
+- Offer marker: a small refined text label "Offer" in taupe or red, never a red block or "SALE" sticker.
 - Use **shadcn/ui** primitives via its CLI, then theme them with the tokens. Do not add another UI library.
 - Reuse before creating. Search `components/` and `features/*/components/` first. Create a new component only after the third use or when the spec calls for one.
 
 ### Screens
-When implementing a screen, follow its spec in `DESIGN.md` Section 6 or 8 literally: same sections, same order, same copy tone, same states. Every screen must include its **loading, empty, error and success states** where the spec mentions them.
+When implementing a screen, follow its spec in `DESIGN.md` Section 8 (public) or Section 9 (admin) literally: same sections, same order, same calm copy tone, same states. Every screen must include its **loading, empty, error and success states** where the spec implies them. Generate one screen at a time in the order in `DESIGN.md` Section 11.
 
 ### Responsive and accessibility
 - **Mobile first.** Build at 360px, then scale up. Verify at 360, 390, 768, 1024, 1280 and 1440px.
+- Content width max 1320px; section rhythm 96–128px desktop, 64px mobile.
 - No horizontal page scroll at any width. Touch targets at least 44px on mobile.
 - WCAG AA: contrast, visible focus states, labels on every input, alt text, semantic HTML landmarks, keyboard navigation, status never conveyed by colour alone.
-- Motion: only what `DESIGN.md` Section 3.4 allows. Respect `prefers-reduced-motion`.
+- Motion: only what `DESIGN.md` Section 6 allows — 400–600ms fade-and-rise on scroll, 1.03–1.05 image zoom on hover, gentle header transitions and gallery cross-fades. Respect `prefers-reduced-motion`.
 
 ### Content
-- All business details come from `src/config/site.ts`. Placeholders stay as `[PHONE]`, `[WHATSAPP]`, `[EMAIL]`, `[ADDRESS]`, `[YEAR FOUNDED]` until the owner supplies real values.
-- Currency formatting through one helper: `KSh 3,450,000`.
+- All business details come from `src/config/site.ts`. Use bracketed placeholders from `DESIGN.md` Section 11 (`[ADDRESS HERE]`, `[PHONE HERE]`, `[EMAIL HERE]`, `[PRICE HERE]`, `[PRODUCT NAME HERE]`) until the owner supplies real values.
+- Use the company profile in `DESIGN.md` Section 1a for About, the Home brand statement and the footer. Do not add a tagline or slogan.
+- Currency formatting goes through one helper: `KSh 3,450,000`.
+- A product without a price shows "Price on request"; never invent a price.
 
 ---
 
@@ -215,7 +233,7 @@ When implementing a screen, follow its spec in `DESIGN.md` Section 6 or 8 litera
 ### TypeScript
 - `strict` mode on. **No `any`.** Use `unknown` plus narrowing. No `@ts-ignore` or `@ts-expect-error` without a comment explaining why and what would remove it.
 - Prefer `type` for data shapes, derive types from Zod schemas (`z.infer`). Never duplicate a type that can be inferred.
-- Exhaustive handling of unions (status, stage, role) with a `never` check.
+- Exhaustive handling of unions (product status, enquiry status, availability) with a `never` check.
 
 ### Structure and style
 - Single responsibility. Components under about **200 lines**, functions under about **50 lines**. Split when larger.
@@ -232,18 +250,18 @@ When implementing a screen, follow its spec in `DESIGN.md` Section 6 or 8 litera
 - **Validate every boundary with Zod:** form input, server action input, route handler input, environment variables, and anything from a third party.
 - Server actions return a typed result: `{ ok: true, data } | { ok: false, error: { code, message, fieldErrors? } }`. Never throw raw errors to the UI. Never leak internal error text or stack traces to users.
 - Environment variables are read **only** through `src/lib/env.ts` (validated with Zod at startup). Never read `process.env` elsewhere.
-- Money is never a floating-point number (Section 8).
+- Prices are never floating-point numbers (Section 8).
 
 ### Performance
-- Use `next/image` for all images with correct `sizes`, fixed aspect ratios (no layout shift), `priority` only for the hero and first gallery image.
-- Server-side pagination and filtering for vehicle lists. Never load all vehicles into the client.
-- Lazy load heavy client-only admin parts (calendar, charts, rich editors).
-- Use tag-based revalidation so published vehicle changes appear quickly on the public site.
+- Use `next/image` for all images with correct `sizes`, fixed 4:5 product ratios, `priority` only for the hero and first gallery image.
+- Server-side pagination and filtering for the Collections grid. Never load the whole catalogue into the client.
+- Lazy load heavy client-only admin parts (image uploader, drag-to-reorder gallery).
+- Use tag-based revalidation so published product, category and price changes appear quickly on the public site.
 - Targets: mobile Lighthouse at least 90 for Performance, Accessibility, Best Practices and SEO on core pages.
 
 ### SEO
 - Per-page `metadata` (title, description, Open Graph), `sitemap.ts`, `robots.ts`.
-- Vehicle Detail pages include valid JSON-LD structured data for the vehicle and canonical URLs.
+- Product Detail pages include valid JSON-LD structured data for the product (name, image, description, category, price or price-on-request, availability) and canonical URLs.
 - One `h1` per page, correct heading order.
 
 ---
@@ -254,29 +272,29 @@ Applies to the backend agent, and to the frontend agent wherever it touches data
 
 ### Schema and migrations
 - **Every schema change is a new timestamped migration** in `supabase/migrations/`. Never edit or delete a migration that has been applied or committed. Never change the database by hand.
-- The data model follows `DESIGN.md` Section 7 (Vehicle, Deal, Document, Payment, Financing, Update, Customer, Viewing, VehicleRequest, CostItem, Shipment, DataRequest). If the spec is missing something, ask. Record schema decisions in `docs/DATABASE.md`.
-- Tables and columns `snake_case`, primary keys `uuid`, `created_at` and `updated_at` on every table (with an update trigger), foreign keys with explicit `on delete` behaviour, indexes for every foreign key and every filter or sort used by the UI.
-- Constrain data in the database too: `check` constraints, enums or lookup tables for status and stage values, `not null` wherever the spec requires.
-- **Money** is stored as `numeric(14,2)` (never float) with a currency code. Foreign-currency cost items store original amount, currency and exchange rate.
-- **Furniture and customer records are never hard-deleted.** Use `deleted_at` (soft delete) for deals, payments, customers and documents. A vehicle with linked deals cannot be deleted, only marked as sold or archived.
-- **Audit log** table for sensitive events: stage changes, document approve or reject, payment recorded or verified, role changes, data requests, customer data export or deletion. Log who, what, when, before and after.
-- Multi-step writes (for example move a deal stage, write the update, write the audit entry, queue the notification) run in **one transaction**.
+- The data model is limited to what the brief needs: **Category, Product, ProductImage, Enquiry, SiteSettings and staff/audit records**. Design fields come from `DESIGN.md` Section 9 (name, category, sub-category, price, offer price, price on request, short description, full description, specifications, images, availability, featured, status). If the spec is missing a field, ask. Record schema decisions in `docs/DATABASE.md`.
+- Tables and columns `snake_case`, primary keys `uuid`, `created_at` and `updated_at` on every table (with an update trigger), foreign keys with explicit `on delete` behaviour, indexes for every foreign key and every filter or sort used by the UI (category, status, featured, price, created date).
+- Constrain data in the database too: `check` constraints, enums or lookup tables for product status (`published`, `draft`) and enquiry status (`new`, `contacted`, `closed`), `not null` wherever the spec requires.
+- **Prices** are stored as `numeric(14,2)` (never float) with a currency code, or `null` when the product is price-on-request. An offer price is stored separately and must be lower than the regular price when both exist.
+- **Products are soft-deleted** (`deleted_at`) so enquiries keep a valid product reference. Categories that still contain products cannot be deleted. Enquiries are never hard-deleted; they move through their statuses.
+- **Audit log** for sensitive events: product publish/unpublish, product deletion, category changes, settings changes and staff access changes. Log who, what, when, before and after.
+- Multi-step writes (for example create a product with images and an audit entry) run in **one transaction**.
 - Seed data is clearly fake and lives only in `supabase/seed.sql`.
 
 ### Security and access
-- **Row Level Security is enabled on every table, default deny.** Write explicit policies per role. Roles: `owner`, `manager`, `accounts`, `sales`, and anonymous public (read published vehicles only).
-- Role matrix follows `DESIGN.md` Section 7.4. **Costing and profit data is invisible to `sales` and to the public**, enforced by RLS, not by the UI.
-- Every server action and route handler **checks authentication and role itself** through one central guard (for example `requireRole()` in `src/server/auth`). Middleware alone is never enough.
+- **Row Level Security is enabled on every table, default deny.** Write explicit policies for anonymous visitors and authenticated staff. Anonymous visitors may read only published products and categories, and may insert an enquiry. They may never read drafts, enquiries, settings or audit records.
+- Staff access is invite-only through Supabase Auth; public sign-up is disabled. **TOTP MFA is required for staff accounts.** Access changes are made by the owner and audited.
+- Every server action and route handler **checks authentication itself** through one central guard (`requireStaff()` in `src/server/auth`). Middleware alone is never enough.
 - The Supabase **service role key is server-only**. It must never reach the client, never appear in a `NEXT_PUBLIC_` variable, and is used only inside `src/server/**` for operations that truly need it.
-- **Storage:** public bucket for vehicle photos, **private bucket** for client documents (ID, KRA PIN, finance documents, proofs of payment) with signed URLs that expire quickly. Validate upload type, size and file signature server-side.
-- **Public forms and the purchase tracker lookup:** rate limit, bot protection (Turnstile), and for the one-time code flow: hashed codes, short expiry, limited attempts, no user enumeration in error messages.
-- Client documents and personal data are handled according to the Kenya Data Protection Act, 2019 and the Privacy Policy screen: collect the minimum, restrict by role, log access to documents, support export and deletion requests, **never write personal data to logs**.
+- **Storage:** a public bucket for product images; writes are admin-only. Validate file type, size and file signature server-side. If a private bucket is ever needed, record the decision in `docs/DECISIONS.md`.
+- **Public enquiry form:** rate limit it, verify Cloudflare Turnstile on the server, and validate every field with Zod. Errors must be plain and must not expose internal details. Do not add customer accounts.
+- Personal data (name, phone, email, message, product interest) is handled according to the Kenya Data Protection Act, 2019: collect the minimum, restrict it to staff, never write it to logs, and support access, correction and deletion requests through a documented owner process.
 - No raw SQL built by string concatenation. Use parameterised queries or the Supabase client.
 - Webhooks and callbacks are idempotent and signature-verified.
-- Notifications (SMS, WhatsApp, email) go through one provider-agnostic interface in `src/server/notifications` so providers can change without touching features.
+- **Email** goes through one provider-agnostic interface in `src/server/notifications`, using the Brevo API. Persist the enquiry first, then send the admin notification and the customer confirmation inside a defensive `try/catch`; a mail failure must never fail the enquiry. Never log message bodies or personal data.
 
 ### API conventions
-- Server Actions for mutations from the app. Route Handlers only for webhooks, uploads and external callbacks.
+- Server Actions for mutations from the app. Route Handlers only for uploads, webhooks and external callbacks.
 - Consistent error shape, pagination with `limit` and cursor or page, filters validated by Zod.
 - Generate database types with `supabase gen types typescript` into `src/types/database.ts`. Never hand-edit that file.
 - Document every action, route and table change in `docs/API.md` and `docs/DATABASE.md` in the same change.
@@ -290,9 +308,9 @@ Applies to the backend agent, and to the frontend agent wherever it touches data
 
 - **Definition of verified:** you ran the command and saw it pass in this session.
 - Required before reporting any task as done, where the scripts exist: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
-- **Unit tests (Vitest):** Zod schemas, formatters, services, pure logic.
-- **Database tests:** SQL tests for RLS policies and critical functions, run with the Supabase CLI. Every new table ships with policy tests (public denied, each role allowed or denied as designed).
-- **End to end (Playwright):** core flows: browse and filter vehicles, open a vehicle, book a viewing, reserve a vehicle, track a purchase, admin login, add and delete a vehicle, move a deal through stages.
+- **Unit tests (Vitest):** Zod schemas, the KSh formatter, services, pure logic.
+- **Database tests:** SQL tests for RLS policies and critical functions, run with the Supabase CLI. Every new table ships with policy tests: anonymous visitors can read published products but not drafts or enquiries; anonymous visitors can insert an enquiry; staff are allowed or denied as designed.
+- **End to end (Playwright):** core flows: browse and filter collections, open a product, submit an enquiry, admin login, add, edit and delete a product, manage categories, update an enquiry status.
 - **Accessibility (axe):** run on every new screen.
 - **Visual check:** compare the built screen against its Stitch export in `docs/design/` at desktop and mobile widths. Report any deviation.
 - Never delete, skip or weaken a test to make a build pass. If a test is wrong, explain why and get approval.
@@ -311,7 +329,7 @@ Applies to the backend agent, and to the frontend agent wherever it touches data
 7. **Fail loudly, not silently.** If something is blocked or broken, say what, why, and what you tried.
 8. **Record decisions.** Anything architectural goes in `docs/DECISIONS.md` (decision, reason, alternatives, date).
 9. **Keep docs alive.** Update `docs/TASKS.md`, `DATABASE.md`, `API.md` and `README.md` in the same change that makes them stale.
-10. **Suggested build order** (unless the owner says otherwise): (0) scaffold, tokens, fonts, header, footer, admin shell, `site.ts`; (1) public core: Home, Vehicles, Vehicle Detail, About, Contact; (2) backend core: schema, auth, roles, RLS, storage, vehicle queries; (3) admin core: Login, Dashboard, Inventory, Add and Edit Vehicle; (4) Reserve, Track Your Purchase, Deals pipeline and detail, documents, payments, financing; (5) viewings, vehicle requests, customers, costing, shipments, enquiries, settings; (6) privacy, terms, cookies, 404, saved, compare, sell, FAQ; (7) performance, accessibility and SEO pass, hardening. Screen order and numbering follow `DESIGN.md` Section 9.
+10. **Suggested build order** (unless the owner says otherwise): (0) scaffold, tokens, fonts, public header and footer, admin shell, `site.ts`; (1) public core: Home, Collections, Product Detail, About, Contact, Enquiry Confirmation; (2) backend core: schema, auth, RLS, storage, product and category queries, enquiry action; (3) admin core: Login, Dashboard, Products List, Add/Edit Product; (4) Categories, Enquiries, Settings; (5) performance, accessibility and SEO pass, hardening. Screen order follows `DESIGN.md` Section 11.
 
 ---
 
@@ -326,7 +344,7 @@ NEEDS-BACKEND: <short title>
 Screen / component: ...
 Data needed: fields, filters, sort, pagination
 Actions needed: name, input, expected result
-Permissions: which roles
+Permissions: staff-only or public
 Until ready: using typed mock in src/features/<x>/mocks.ts (same signatures)
 ```
 
@@ -351,7 +369,7 @@ Breaking changes: none | list
 ## 12. GIT AND CHANGE HYGIENE
 
 - Branch names: `feat/<short-name>`, `fix/<short-name>`, `chore/<short-name>`, `docs/<short-name>`.
-- **Conventional Commits:** `feat(vehicles): add filter sidebar`. Small, focused commits. One screen or one feature per branch.
+- **Conventional Commits:** `feat(products): add product gallery`. Small, focused commits. One screen or one feature per branch.
 - Never commit to `main` directly. Never force push. Never rewrite published history. Never commit `.env` files, secrets, `node_modules`, build output or generated junk.
 - Do not run `git push`, `git reset --hard`, `git clean`, or any destructive command without explicit approval.
 - Do not commit unless asked. When asked, stage only the files for the task.
@@ -366,6 +384,7 @@ Breaking changes: none | list
 - No secrets, tokens, personal data or internal URLs in client bundles, logs, error messages or commit history.
 - Keep dependencies minimal and maintained. Run the package audit command before reporting a dependency task done.
 - Admin routes are protected by middleware **and** by server-side checks (Section 8).
+- Public forms use server-side validation, rate limiting and Turnstile. Product image uploads are admin-only and validated server-side.
 
 ---
 
@@ -374,7 +393,9 @@ Breaking changes: none | list
 | File | Purpose | Owner |
 |---|---|---|
 | `README.md` | Setup, scripts, environment variables, how to run | shared |
-| `docs/ARCHITECTURE.md` | Folder structure, data flow, rendering strategy | shared |
+| `ARCHITECTURE.md` | Folder structure, data flow, rendering strategy | shared |
+| `INTEGRATIONS.md` | Third-party services, limits, environment variables | shared |
+| `docs/STACK.md` | Approved libraries and why they were chosen | shared |
 | `docs/DATABASE.md` | Tables, relationships, RLS policy summary | backend |
 | `docs/API.md` | Server actions, route handlers, schemas, error codes | backend |
 | `docs/DECISIONS.md` | Architecture decision records | shared |
@@ -392,7 +413,8 @@ Breaking changes: none | list
 - Never disable or skip RLS, expose the service role key, or trust client-side role checks.
 - Never edit applied migrations or change the database manually.
 - Never put hard-coded business data, secrets or lorem ipsum in the code.
-- Never copy content, layouts or assets from competitor or reference sites (khushimotors.com, albacars.ae, porsche.com, lucidmotors.com are inspiration only).
+- Never copy content, layouts or assets from competitor or reference sites (Minotti, Luminaire and Genice Furniture are mood and layout references only).
+- Never add a cart, checkout, payment gateway or customer account.
 - Never add libraries, config changes or folders without approval.
 - Never edit files outside your ownership.
 - Never claim success without running the verification.
@@ -434,14 +456,14 @@ A task is done only when **all** apply:
 
 - [ ] Startup Protocol and Preflight were completed
 - [ ] The work matches the spec in `DESIGN.md` (and the Stitch export, for screens)
-- [ ] Mobile and desktop verified at the required breakpoints
-- [ ] All states implemented (loading, empty, error, success)
+- [ ] Mobile and desktop verified at 360, 390, 768, 1024, 1280 and 1440px
+- [ ] All states implemented where the spec implies them (loading, empty, error, success)
 - [ ] Accessibility checked
 - [ ] Types strict, no `any`, validation at every boundary
 - [ ] Auth and role checks in place, RLS written and tested (backend work)
 - [ ] `lint`, `typecheck`, `test`, `build` run and results reported
 - [ ] Docs and `TASKS.md` updated
-- [ ] No placeholder or fake content outside seed and mock files
+- [ ] Unknown business facts use the bracketed placeholders from `DESIGN.md`; no invented values
 - [ ] Summary delivered in the Section 16 format
 
 ---
