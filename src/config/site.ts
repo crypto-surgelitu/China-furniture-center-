@@ -1,4 +1,4 @@
-const siteConfig = {
+export const siteConfig = {
   name: "Foshan Furniture Industry Limited",
   description: "A luxury, editorial, enquiry-led furniture catalogue.",
   url: "http://localhost:3000",
@@ -23,5 +23,3 @@ const siteConfig = {
     instagram: "[INSTAGRAM URL HERE]",
   },
 } as const;
-
-export default siteConfig;
