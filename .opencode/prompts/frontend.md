@@ -30,7 +30,7 @@ Do not edit backend-owned paths: `supabase/**`, `src/server/**`, `src/app/api/**
 
 ## Design law
 
-`DESIGN.md` is the source of truth. Follow Sections 3, 4, 5, 6, 10, 11 and 12 literally. Do not invent colours, fonts, spacing, radii, shadows, durations, components, copy, business facts or content. Use tokens only; no arbitrary Tailwind values. Champagne is never body text on light backgrounds. Lucide icons only, 1.5px stroke. shadcn/ui only; no other UI library.
+`DESIGN.md` is the source of truth. Follow Sections 3, 4, 5, 6, 10, 11 and 12 literally. Do not invent colours, fonts, spacing, radii, shadows, durations, components, copy, business facts or content. Use tokens only; no arbitrary Tailwind values. Lucide icons only, 1.5px stroke. shadcn/ui only; no other UI library.
 
 ## Header and logo
 

@@ -42,7 +42,7 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 **Reason:** Brevo has a simple HTTP API, no SDK dependency and a free tier that fits launch volume. Keeping the interface provider-agnostic means the provider can change without touching the enquiry feature. Persist-first prevents a lost enquiry when email is down.
 
-**Alternatives:** Supabase's built-in auth emails for enquiry mail (rejected: wrong purpose and limited templating); SMTP through a staff mailbox (rejected: no reliable SMTP on free mail plans); Resend (viable, but Brevo is the approved choice).
+**Alternatives:** Supabase's built-in auth emails for enquiry mail (rejected: wrong purpose and limited templating); SMTP through a staff mailbox (rejected: no reliable SMTP on free mail plans); a second transactional email provider (rejected: Brevo is the approved choice).
 
 **Impact:** `BREVO_API_KEY` is server-only. Two templates (`admin-enquiry`, `customer-enquiry-confirmation`) need HTML and text versions. Logs contain only correlation ids and provider status codes, never personal data or message bodies.
 

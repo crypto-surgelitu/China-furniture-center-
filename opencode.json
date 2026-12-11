@@ -190,11 +190,6 @@
         },
         {
           "action": "edit",
-          "resource": "TASKS.md",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
           "resource": ".opencode/prompts/",
           "effect": "allow"
         },
@@ -523,17 +518,7 @@
         },
         {
           "action": "edit",
-          "resource": "TASKS.md",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
           "resource": ".opencode/prompts/",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "prisma/**",
           "effect": "allow"
         },
         {
@@ -711,22 +696,12 @@
       "permissions": [
         {
           "action": "edit",
-          "resource": "docs/qa/master-qa.md",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
           "resource": "",
           "effect": "deny"
         },
         {
           "action": "read",
           "resource": "src/**/",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/qa/frontend-audit.md",
           "effect": "allow"
         }
       ]
@@ -746,16 +721,6 @@
           "action": "read",
           "resource": "src/**/",
           "effect": "allow"
-        },
-        {
-          "action": "read",
-          "resource": "prisma/**/",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/qa/backend-audit.md",
-          "effect": "allow"
         }
       ]
     },
@@ -765,11 +730,6 @@
       "model": "opencode-go/gemini-4-argon",
       "system": "{file:.opencode/prompts/ui-ux-polisher.md}",
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "docs/qa/outstanding-findings.md",
-          "effect": "allow"
-        },
         {
           "action": "edit",
           "resource": "",
@@ -815,17 +775,7 @@
         },
         {
           "action": "read",
-          "resource": "prisma/**/",
-          "effect": "allow"
-        },
-        {
-          "action": "read",
           "resource": "supabase/**/",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/qa/security-audit.md",
           "effect": "allow"
         }
       ]

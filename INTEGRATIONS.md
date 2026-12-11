@@ -164,7 +164,6 @@ When Turnstile is enabled, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_S
 | Service | Why not |
 |---|---|
 | Second object-storage provider | Supabase Storage covers public product images; one provider is simpler |
-| Resend / SMTP | Brevo is the approved transactional email provider |
 | Payment provider | The site is a catalogue; it never takes payment |
 | Customer accounts | Visitors enquire as guests; there is no customer login |
 | SMS / WhatsApp Business API | Click-to-chat links are free and enough for enquiries |
