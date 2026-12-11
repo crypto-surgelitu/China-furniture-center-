@@ -11,8 +11,23 @@
   --brand-red: #a4292b;
   --whatsapp: #25d366;
 
+  /* Shadcn UI Variable Mapping */
   --background: var(--ivory);
   --foreground: var(--charcoal);
+  --primary: var(--brand-red);
+  --primary-foreground: #ffffff;
+  --secondary: var(--stone);
+  --secondary-foreground: var(--charcoal);
+  --muted: var(--stone);
+  --muted-foreground: var(--taupe);
+  --accent: var(--stone);
+  --accent-foreground: var(--charcoal);
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--brand-red);
+  --radius: 0.25rem;
 
   /* Font families — DESIGN.md §4, loaded with next/font */
   --font-heading: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
