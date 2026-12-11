@@ -1,346 +1,389 @@
-# docs/DATABASE.md — China Furniture Center data model and access rules
+# docs/DATABASE.md: China Furniture Center data model and access rules
 
-Owner: backend agent (AGENTS.md Section 14). Newest information first.
+Owner: backend agent (AGENTS.md Section 14). This is the schema contract for the catalogue and enquiry platform.
 
-## 2026-12-10 `bookings.reference`
-
-`supabase/migrations/20261209120000_add_booking_reference.sql` adds nullable
-`bookings.reference` `VARCHAR(20)` with a unique constraint
-(`bookings_reference_key`). The public tracker (`/track`) resolves a reference
-to exactly one record, so uniqueness is a data invariant, not a display nicety.
-Nullable because every booking created before this migration predates the
-column; Postgres allows multiple NULLs in a unique index, so the legacy rows do
-not collide.
-
-Shape: `BKG-` plus 6 upper-case hex characters (for example `BKG-3F9A02`).
-`submitBooking` generates and writes it in the same transaction as the booking;
-`prisma/backfill-booking-reference.ts` is the idempotent one-off backfill
-(dry-run supported; it only reads rows whose `reference` is still NULL; counts
-and collision retries are logged, never a reference or personal data).
-
-The tracker resolver (`src/features/tracking/queries.ts`) queries `deals` first
-and then `bookings`; the discriminator is added in code because Prisma cannot
-return a literal from `select`. During the rollout window the resolver treats a
-Prisma `P2022` on `bookings.reference` as "no booking match", so RES- lookups
-keep working before the SQL is applied. `Bookings` RLS is unchanged (enabled,
-zero policies, default deny); the tracker reads through Prisma with the
-database owner role and authorises with its signed session token.
-
-**Status: migration written, not applied.** `prisma/_test-track-lookup.ts`
-proves the RES- and unknown-reference paths against the live database and
-reports the booking branch as PENDING until the owner applies the SQL in the
-Supabase SQL Editor and runs the backfill.
-
-## 2026-12-08 `bookings.customerId` FK
-
-`supabase/migrations/20261208120000_add_booking_customer_fk.sql` adds nullable
-`bookings.customerId` TEXT with a foreign key to `customers.id`
-(`ON DELETE SET NULL`, `ON UPDATE CASCADE`) and the `bookings_customerId_idx`
-index. The column is nullable because every existing booking predates the
-relation; the booking keeps its own contact snapshot
-(`customerName` / `customerEmail` / `customerPhone`), so a `SET NULL` never
-erases the submitted details. The column is TEXT, matching every other id in
-this database (the task's `VarChar(30)` snippet would have been the only
-varchar id column).
-
-`submitBooking` (`src/features/booking/actions.ts`) now resolves the customer
-in the same transaction as the booking: case-insensitive email first, then
-phone in either accepted Kenyan format, otherwise it creates a customer with
-source `WEBSITE`. Reads use the relation instead of matching contact strings;
-email/phone matching is deprecated. The one-off backfill is
-`prisma/backfill-booking-customerIds.ts` (the task named `scripts/`, which the
-backend edit allowlist does not cover): dry-run scanned 2 unlinked bookings,
-both matched; the real run linked 2 with 0 unmatched; a second run linked 0,
-confirming idempotency. Live recheck after the run: 2 linked / 0 unlinked.
-
-**Applied 2026-12-08 via the Supabase MCP `apply_migration` tool** (name
-`add_booking_customer_fk`); the column, index and constraint were verified in
-`information_schema` / `pg_indexes` after applying. `prisma migrate dev` was
-deliberately not run: there is no `prisma/migrations` history and Prisma would
-detect drift and offer to reset the live database. RLS is unchanged —
-`bookings` still has RLS enabled with zero policies (default deny); Prisma
-access bypasses RLS and every query/action keeps its own `checkStaff()` guard.
-
-## 2026-12-07 security hardening
-
-`supabase/migrations/20261207110000_security_hardening.sql` sets the
-`trade-in-photos` bucket private, adds the partial case-insensitive unique
-index `customers_email_lower_key` for non-null emails on live customers, and
-adds nullable `deals.consentGivenAt`. The migration file's header records that
-it was applied through Supabase MCP on 2026-12-07. That remote state could not
-be rechecked in this session because no Supabase MCP tool or CLI was available;
-do not treat this entry as a fresh live verification or reapply the migration
-without first checking migration history.
-
-The owner confirmed that application-table RLS remains enabled and
-default-deny, with no anonymous policies. Public forms continue through
-validated, rate-limited server actions; adding anonymous PostgREST writes
-would bypass those controls. Leaked-password protection is a Supabase Auth
-project setting, separate from this SQL migration, and remains unverified.
-
-**Scope note (read this before trusting anything below):** table DDL is
-currently *not* in this repository. The live database was introspected into
-`prisma/schema.prisma`, which is the ORM view of it, and
-`supabase/migrations/` held no table migration until Phase 5a. That is a known
-HIGH-severity gap recorded in `docs/TASKS.md` ("`supabase/migrations/` and
-`supabase/seed.sql` are both empty while the live database holds 25 vehicle
-rows") and it is the reason the `veh_001`-vs-`cuid` mismatch reached a shipped
-validator. Nothing in this file is invented: it describes what Phase 5a added,
-what Phase 7b added, and what can be verified.
+Status: **design, not yet applied.** No `supabase/migrations/` files exist yet. The first backend task creates them; nothing in this document should be described as live until the migration log in Section 10 is updated.
 
 ---
 
-## 1. Storage buckets (Phase 5a)
+## 1. Principles
 
-Migration: `supabase/migrations/20261202121500_storage_buckets_and_policies.sql`.
+- PostgreSQL through Supabase. Every table has RLS enabled and default deny.
+- Primary keys are `uuid` with `gen_random_uuid()`. Every table has `created_at` and `updated_at` (`timestamptz`, UTC); `updated_at` is maintained by one trigger function.
+- Foreign keys declare an explicit `on delete` behaviour. Every foreign key and every filter/sort column has an index.
+- Money is `numeric(14,2)`, never floating point. Prices are in Kenyan shillings (`KES`) and displayed as `KSh`.
+- Products are **soft-deleted** so enquiries and audit history keep a valid reference. Categories may be deleted only when they have no children and no products; enquiries are never hard-deleted.
+- Sensitive changes are written to `audit_log` in the same transaction as the change.
+- Public visitors read only published products and categories, read public site settings, and insert an enquiry. Everything else is staff-only.
 
-| Bucket | Public | Size limit | Allowed MIME types | Purpose |
-|---|---|---|---|---|
-| `vehicle-photos` | **yes** | 8 MB | `image/jpeg`, `image/png`, `image/webp` | Listing photography (AGENTS.md Section 8) |
-| `client-documents` | **no** | 8 MB | `application/pdf`, `image/jpeg`, `image/png`, `image/webp` | ID, KRA PIN, finance papers, proofs of payment |
-| `trade-in-photos` | **no** | 8 MB | `image/jpeg`, `image/png`, `image/webp` | Valuation photos from the public sell/trade-in form (Phase 2) |
+---
 
-Both buckets are created with `insert ... on conflict (id) do update`, so the
-migration is safe to re-run. The migration aborts if `storage.objects` does
-not have RLS enabled: without it every policy below would be inert and client
-documents would be readable through the Storage API.
+## 2. Relationships
 
-### Storage policies (`storage.objects`)
+```
+categories (parent_id -> categories.id)
+    │ 1
+    │
+    *
+products ──< product_images
+    │ 1
+    │
+    *
+enquiries  (product_id nullable, ON DELETE SET NULL)
 
-Role predicate used by every write policy and by the private bucket's read
-policy:
-
-```sql
-coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')
-  in ('ADMIN', 'owner', 'manager', 'accounts', 'sales')
+admin_users ──< audit_log
+site_settings (single row)
 ```
 
-`app_metadata` is server-controlled. `user_metadata` is **never** used: the
-signed-in user can write it, so trusting it would let any account grant itself
-access to client documents (same rule as `src/server/auth/guards.ts`).
+- A product belongs to one top-level category and optionally one sub-category. Both are rows in `categories`; the app validates that the sub-category belongs to the selected top-level category.
+- An enquiry may reference a product (product-detail enquiry) or no product (general contact enquiry). Deleting a product soft-deletes it and keeps the enquiry readable.
+- Site settings is a single row so the public footer and Contact page read one source of truth.
 
-| Bucket | `select` | `insert` | `update` | `delete` |
+---
+
+## 3. Tables
+
+### 3.1 `categories`
+
+Top-level categories and their sub-categories. The three launch categories are Home Furniture, Office Furniture and Outdoor & More.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `gen_random_uuid()` |
+| `parent_id` | `uuid` | null; references `categories(id) on delete restrict` |
+| `name` | `text` | not null, 1–80 chars |
+| `slug` | `text` | not null, unique, lower-case kebab-case |
+| `description` | `text` | null, max 500 chars |
+| `sort_order` | `integer` | not null, default 0, `>= 0` |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Indexes: `categories_parent_id_idx (parent_id)`, `categories_sort_order_idx (sort_order)`, unique `categories_slug_key (slug)`.
+
+Rules:
+
+- A category with children or products cannot be deleted (FK `restrict`); the admin must move or remove those first.
+- `parent_id` may point only to a top-level category (enforced by a trigger; two levels maximum).
+- Renaming changes `name`, not `slug`, unless the owner explicitly changes the public URL. Slug changes are confirmed in the admin UI.
+
+RLS:
+
+- `anon`, `authenticated`: `select` all categories (the public filter row needs them).
+- Staff (`is_staff()`): `insert`, `update`, `delete`.
+- No other access.
+
+### 3.2 `products`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `gen_random_uuid()` |
+| `category_id` | `uuid` | not null, references `categories(id) on delete restrict` |
+| `subcategory_id` | `uuid` | null, references `categories(id) on delete restrict` |
+| `name` | `text` | not null, 1–160 chars |
+| `slug` | `text` | not null, lower-case kebab-case |
+| `short_description` | `text` | not null, max 280 chars |
+| `description` | `text` | not null, max 10,000 chars |
+| `price` | `numeric(14,2)` | null, `>= 0` |
+| `offer_price` | `numeric(14,2)` | null, `> 0` and `< price` when both exist |
+| `currency_code` | `char(3)` | not null, default `'KES'`, check `= 'KES'` |
+| `price_on_request` | `boolean` | not null, default `false` |
+| `availability` | `text` | not null, check in (`in_stock`, `made_to_order`, `out_of_stock`) |
+| `featured` | `boolean` | not null, default `false` |
+| `status` | `text` | not null, default `'draft'`, check in (`draft`, `published`) |
+| `dimensions` | `text` | null, max 200 chars |
+| `material` | `text` | null, max 200 chars |
+| `colour` | `text` | null, max 120 chars |
+| `seating_capacity` | `text` | null, max 80 chars |
+| `finish` | `text` | null, max 120 chars |
+| `published_at` | `timestamptz` | null |
+| `deleted_at` | `timestamptz` | null |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Checks:
+
+```sql
+check (
+  (price_on_request and price is null and offer_price is null)
+  or (not price_on_request and price is not null)
+)
+check (price is null or price >= 0)
+check (offer_price is null or (price is not null and offer_price > 0 and offer_price < price))
+check (deleted_at is null or status = 'draft')
+```
+
+Indexes:
+
+- `products_category_id_idx (category_id)`
+- `products_subcategory_id_idx (subcategory_id)`
+- `products_status_deleted_idx (status, deleted_at)`
+- `products_featured_idx (featured) where deleted_at is null`
+- `products_created_at_idx (created_at desc)`
+- `products_price_idx (price)`
+- unique partial `products_slug_key (slug) where deleted_at is null`
+- `products_search_idx` on `to_tsvector('simple', name || ' ' || short_description)` for catalogue search
+
+Rules:
+
+- `status = 'published'` requires at least one product image and a non-null `published_at`; enforce in the publish action/RPC, not only in the UI.
+- A published product must not be deleted directly; it is unpublished first, then soft-deleted. Both actions are audited.
+- A product with linked enquiries soft-deletes; enquiries keep `product_id` because the FK is `set null` only on a hard delete, which the app never performs.
+- `price_on_request` hides both `price` and `offer_price`; the public UI shows "Price on request".
+
+RLS:
+
+- `anon`, `authenticated`: `select` where `status = 'published' and deleted_at is null`.
+- Staff: `select`, `insert`, `update` all rows (including drafts).
+- Staff: soft delete via `update deleted_at`, never a hard `delete`; the `delete` policy is denied.
+- No anonymous insert/update/delete.
+
+### 3.3 `product_images`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `gen_random_uuid()` |
+| `product_id` | `uuid` | not null, references `products(id) on delete cascade` |
+| `storage_path` | `text` | not null, unique; path inside the `product-images` bucket |
+| `alt_text` | `text` | not null, 1–200 chars |
+| `sort_order` | `integer` | not null, default 0, `>= 0` |
+| `is_cover` | `boolean` | not null, default `false` |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Indexes: `product_images_product_id_idx (product_id, sort_order)`, unique partial `product_images_one_cover_idx (product_id) where is_cover`.
+
+Rules:
+
+- One cover per product; the first image is the cover when the admin has not chosen one.
+- Reordering updates `sort_order` in one transaction.
+- Image files live in Supabase Storage; the database stores paths and alt text, not public URLs.
+
+RLS:
+
+- `anon`, `authenticated`: `select` images whose product is published and not soft-deleted.
+- Staff: all operations.
+- No anonymous writes.
+
+### 3.4 `enquiries`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `gen_random_uuid()` |
+| `product_id` | `uuid` | null, references `products(id) on delete set null` |
+| `name` | `text` | not null, 1–120 chars |
+| `phone` | `text` | not null, 7–30 chars |
+| `email` | `text` | null, max 254 chars, valid email shape checked in Zod |
+| `message` | `text` | not null, 1–3000 chars |
+| `status` | `text` | not null, default `'new'`, check in (`new`, `contacted`, `closed`) |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Indexes: `enquiries_status_created_idx (status, created_at desc)`, `enquiries_product_id_idx (product_id)`, `enquiries_created_at_idx (created_at desc)`.
+
+Rules:
+
+- Insert is allowed only through the validated server action; there is no anonymous `select`.
+- Status moves New → Contacted → Closed. Closed enquiries can be reopened by staff with an audit note.
+- Enquiries are never hard-deleted. A data-erasure request is handled by the documented owner process after the legal retention check; it is not a UI delete button.
+- Do not store IP addresses, user agents or raw request headers.
+
+RLS:
+
+- `anon`, `authenticated`: `insert` only, with a `with check` that the row is `status = 'new'` and the required fields are present.
+- Staff: `select` and `update`.
+- No anonymous `select`, `update` or `delete`.
+- Staff `delete` denied.
+
+### 3.5 `admin_users`
+
+Maps Supabase Auth users to staff records. Credentials and sessions live in `auth.users`; this table holds only application profile and role data.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, references `auth.users(id) on delete cascade` |
+| `email` | `text` | not null, unique, lower-case |
+| `full_name` | `text` | not null, 1–120 chars |
+| `role` | `text` | not null, default `'admin'`, check in (`owner`, `admin`) |
+| `is_active` | `boolean` | not null, default `true` |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Indexes: unique `admin_users_email_key (email)`, `admin_users_role_idx (role)`.
+
+Rules:
+
+- Public sign-up is disabled in Supabase Auth. Staff accounts are created by the owner.
+- `owner` can manage staff and settings; `admin` can manage catalogue and enquiries. The brief does not require a finer role matrix; adding one requires a decision record.
+- Deactivating (`is_active = false`) blocks access immediately; the row and audit history stay.
+- No password or token columns. Never copy Supabase session data here.
+
+RLS:
+
+- Staff may `select` their own row.
+- `owner` may `select`, `insert`, `update` all rows.
+- `admin` may not change roles or deactivate staff.
+- No anonymous access.
+- The RLS helper `is_staff()` checks `id = auth.uid() and is_active`.
+
+Helper sketch:
+
+```sql
+create or replace function public.is_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.admin_users
+    where id = auth.uid() and is_active
+  );
+$$;
+```
+
+`is_owner()` uses the same shape with `role = 'owner'`.
+
+### 3.6 `site_settings`
+
+A single row for public business details. The admin Settings screen edits it.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `'00000000-0000-0000-0000-000000000001'`, check `id = '00000000-0000-0000-0000-000000000001'` |
+| `whatsapp_number` | `text` | null, max 30 chars |
+| `phone` | `text` | null, max 30 chars |
+| `email` | `text` | null, max 254 chars |
+| `address` | `text` | null, max 300 chars |
+| `opening_hours` | `text` | null, max 500 chars |
+| `updated_by` | `uuid` | null, references `admin_users(id) on delete set null` |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Rules:
+
+- Exactly one row, addressed by the fixed UUID. The seed inserts it with empty values; the UI shows bracketed placeholders until the owner supplies real details.
+- Public read is intentional: the footer, Contact page and WhatsApp link need these values. Do not store private data here.
+- Only staff can update; the update action writes an audit entry.
+
+RLS:
+
+- `anon`, `authenticated`: `select`.
+- Staff: `update`.
+- No anonymous insert/delete.
+
+### 3.7 `audit_log`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `uuid` | primary key, default `gen_random_uuid()` |
+| `actor_id` | `uuid` | null, references `admin_users(id) on delete set null` |
+| `action` | `text` | not null, for example `product.publish`, `category.delete`, `settings.update` |
+| `entity_type` | `text` | not null |
+| `entity_id` | `text` | null |
+| `before_data` | `jsonb` | null |
+| `after_data` | `jsonb` | null |
+| `created_at` | `timestamptz` | not null, default `now()` |
+| `updated_at` | `timestamptz` | not null, default `now()` |
+
+Indexes: `audit_log_created_at_idx (created_at desc)`, `audit_log_entity_idx (entity_type, entity_id)`, `audit_log_actor_idx (actor_id)`.
+
+Rules:
+
+- Append-only. `updated_at` exists for schema consistency and is not changed after insert.
+
+- Writes happen inside the same transaction as the change, through a `security definer` function or the server action's RPC. There is no direct client insert policy.
+- Do not put passwords, tokens, full message bodies or unnecessary personal data in `before`/`after`. Store identifiers and changed fields.
+- Staff can read the log; only the owner can export it.
+
+---
+
+## 4. Storage bucket
+
+| Bucket | Public | Size limit | MIME types | Purpose |
 |---|---|---|---|---|
-| `vehicle-photos` | `anon`, `authenticated` (public bucket) | staff | staff | staff |
-| `client-documents` | staff | staff | staff | staff |
-| `trade-in-photos` | staff | `anon` (this bucket only) + staff | staff | staff |
+| `product-images` | yes (read) | 8 MB | `image/jpeg`, `image/png`, `image/webp` | Product cards and galleries |
 
-"Staff" is the five-role list above (DESIGN.md Section 7.4 plus the seeded
-`ADMIN` value). There is **no** `anon` policy on `client-documents`: absence of
-a policy is the default deny. `trade-in-photos` (Phase 2) is the reverse of
-`client-documents` on inserts: the anonymous role may upload into that one
-bucket so the public sell/trade-in form can upload directly from the browser,
-but it has no `anon` read policy, so submitted valuation photos are never
-publicly readable.
+Policies on `storage.objects`:
 
-Access to private objects at runtime is through short-lived signed URLs
-(5 minutes), issued by `src/server/storage/photo-uploads.ts` after
-`checkStaff()` has passed in the calling action.
+- `select` for `anon` and `authenticated` where `bucket_id = 'product-images'`.
+- `insert`, `update`, `delete` only for `authenticated` where `public.is_staff()` is true and `bucket_id = 'product-images'`.
+- No private bucket is needed; the catalogue collects no customer files.
 
-### Applied or not?
-
-**Not applied to the live project by Phase 5a.** The file is committed;
-running it is a remote-database change that needs the owner's approval
-(AGENTS.md Section 10.5). `docs/TASKS.md` tracks it.
-
-### Known gaps (open HIGH, `docs/TASKS.md`)
-
-- **No access trail.** There is no `documents` table and no `audit_log` table,
-  so a stored object cannot be linked to a deal, attributed to an uploader or
-  audited on read/delete. AGENTS.md Section 8 requires those rows. Recommended
-  shape is in the Phase 5a post-audit table in `docs/TASKS.md`.
-- **Uploads are staff-guarded, not audited.** `uploadPhoto` / `deletePhoto`
-  check the session and role and constrain the object path, but nothing is
-  written down.
-- **Transport limit vs bucket limit.** The buckets allow 8 MB, while Next 14's
-  default server-action body cap is 1 MB; the 1–8 MB band is currently
-  unreachable through `uploadPhoto`. Fix belongs in `next.config.mjs` (shared
-  file) or an `/api/uploads` route handler.
+Object paths: `products/<product_id>/<uuid>.<ext>`. The database stores only the path (`product_images.storage_path`); the app builds the public URL.
 
 ---
 
-## 2. Table access (verified 2026-12-02 against the live project)
+## 5. RLS summary
 
-- **Thirteen application tables are represented by the current migrations:**
-  the six
-  original tables (`users`, `vehicles`, `saved_vehicles`, `bookings`,
-  `enquiries`, `sell_submissions`) plus `customers`, `deals`, `payments`,
-  `costing_items`, `shipments`, `settings` and `vehicle_requests`. The Phase
-  5a check (2026-12-02)
-  found only the first six; the newer six were verified with
-  `information_schema.tables` on 2026-12-05. Nothing else from DESIGN.md
-  Section 7 (documents, financing, viewings, vehicle requests, data requests,
-  updates) exists yet.
-- **The repository schema matches the live database (Phase 7b):**
-  `prisma/schema.prisma` models `Customer` (`customers`) and `Deal` (`deals`)
-  plus their enums, and `supabase/migrations/
-  20261202220500_add_customers_and_deals.sql` created them. **Applied**
-  (recorded in `supabase_migrations.schema_migrations`; verified 2026-12-05).
-  The Phase 7b queries in `src/features/deals/queries.ts` and
-  `src/features/customers/queries.ts` therefore return live rows.
-- **Vehicle extra fields (Phase 9A):** `prisma/schema.prisma` models
-  `engineSize`, `drivetrain`, `colour`, `seats`, `doors`, `negotiable`,
-  `newArrival` and `features` on `Vehicle`, and
-  `supabase/migrations/20261204151700_add_vehicle_extra_fields.sql` adds the
-  columns. **All eight verified present in the live `vehicles` table on
-  2026-12-05**, though the file is not recorded in
-  `supabase_migrations.schema_migrations`. All eight are nullable or have
-  database defaults, so `createVehicle` keeps working before and after the
-  migration (it sends the new columns only when a value is present).
-- **RLS was verified enabled with zero policies on the original twelve tables**
-  using `pg_class.relrowsecurity` / `pg_policies` on 2026-12-05.
-  `vehicle_requests` was added with RLS enabled and zero policies by its
-  migration. The security-hardening migration adds no application-table
-  policies. With RLS on and no policy, the `anon` and `authenticated`
-  Supabase paths are default-deny: the public site cannot read `vehicles`
-  through the Supabase client, and it does not try to. The owner confirmed
-  retaining this default-deny boundary for this task; add role-specific
-  policies only alongside an explicitly approved Supabase-client access path.
-- **Application access is Prisma.** Every read and write in `src/features/**`
-  goes through Prisma with `DATABASE_URL`, which is the database superuser
-  connection, so **Prisma bypasses RLS**. The owner decision on that is still
-  open (`docs/DECISIONS.md`, 2026-12-01 "Prisma and RLS"). Until it is ruled,
-  every server action and query must keep checking the session and role itself
-  via `checkStaff()` / `requireRole()` — which they do.
-- **Soft delete is partial in the live database.** `deletedAt` exists on
-  `customers`, `deals`, `payments` and `costing_items` (verified 2026-12-05);
-  none of the six original tables has it. The repository schema defines it on
-  those four models only. AGENTS.md Section 8 also requires soft delete for
-  documents; there is no `documents` table yet.
-
----
-
-## 2.1 Payments, costing and shipments (Phase 3 — applied 2026-12-05)
-
-Added 2026-12-04. `prisma/schema.prisma` models `Payment` (`payments`),
-`CostingItem` (`costing_items`) and `Shipment` (`shipments`);
-`supabase/migrations/20261204120000_add_payment_costing_shipment.sql` creates
-them. **Applied**: all three tables exist in the live project (verified
-2026-12-05). The file itself is not recorded in
-`supabase_migrations.schema_migrations`, so a future `supabase db push` would
-re-run it; it is not written with `IF NOT EXISTS` guards, so repair the ledger
-or mark it applied before pushing.
-
-`payments.status` (`PaymentStatus`) and `payments.approvedAt` were added
-2026-12-05 by `supabase/migrations/20261205103156_add_payment_status.sql`
-(applied and recorded; see Section 3).
-
-| Table | Key columns | Foreign key | Indexes |
+| Table | Anonymous | Staff (`admin`) | Owner |
 |---|---|---|---|
-| `payments` | `id`, `dealId`, `amount DECIMAL(14,2)`, `method`, `reference`, `note`, `status PaymentStatus` default `PENDING_VERIFICATION`, `approvedAt`, `createdAt`, `updatedAt`, `deletedAt` | `dealId -> deals(id)` ON DELETE RESTRICT | `dealId`, `createdAt`, `status` |
-| `costing_items` | `id`, `vehicleId`, `category`, `description`, `amount DECIMAL(14,2)`, `paid`, `createdAt`, `updatedAt`, `deletedAt` | `vehicleId -> vehicles(id)` ON DELETE RESTRICT | `vehicleId` |
-| `shipments` | `id`, `vehicleId`, `status` default `'pending'`, `origin`, `destination`, `vessel`, `eta`, `note`, `createdAt`, `updatedAt` | `vehicleId -> vehicles(id)` ON DELETE RESTRICT | `vehicleId`, `status`, `createdAt` |
+| `categories` | select | select, insert, update, delete | same |
+| `products` | select published, not deleted | select all, insert, update (soft delete only) | same |
+| `product_images` | select for published products | all | same |
+| `enquiries` | insert only | select, update status | select, update, export |
+| `admin_users` | none | select own | select, insert, update all |
+| `site_settings` | select | update | update |
+| `audit_log` | none | select | select, export |
+| `storage.objects` (`product-images`) | select | insert, update, delete | same |
 
-RLS is enabled on all three with zero policies (default deny), matching the
-existing tables. Prisma bypasses RLS, so the query layer must enforce roles
-itself; costing must use `FINANCE_ROLES` because `STAFF_ROLES` includes
-`sales` (DESIGN.md Section 7.4).
-
-**Deliberate scope gaps (tracked in `docs/TASKS.md`):** this migration
-implements the owner's Phase 3 field list, not the full DESIGN.md Section 7
-shape. `Payment` has `status` and `approvedAt` now but still no `paidAt`,
-`proofUrl`, `receivedBy` or `receiptUrl`; `CostingItem` has no `currency`,
-`exchangeRate`, `incurredOn` or `receiptUrl`; `Shipment` has no `supplierRef`,
-`arrivedAt` or `documents[]` and uses a free-text `status` rather than the
-Section 7.2 stage list. `method` and `category` remain `TEXT` with no enum or
-CHECK constraint; `payment.status` is now a `PaymentStatus` enum, so the
-database rejects an unknown payment status. There is still no audit-log table,
-so payment approval records `approvedAt` but not who approved it.
+Default deny applies to every operation not listed. The SQL tests in `supabase/tests/` must prove each row of this table.
 
 ---
 
-## 2.2 Single-row business settings (applied 2026-12-05)
+## 6. Triggers and functions
 
-`prisma/schema.prisma` models `Settings` (`settings`) and
-`supabase/migrations/20261205110454_add_settings.sql` creates it. **Applied**
-and recorded as version `20261205110454`. The migration seeds exactly one row
-with the fixed id `00000000-0000-0000-0000-000000000001`, so `saveSettings`
-(`src/features/admin/actions.ts`) can upsert the same row without a
-read-then-create race. Contact fields are seeded with the same bracketed
-placeholders as `src/config/site.ts`; the owner replaces them through the
-settings screen (AGENTS.md Section 2).
+- `set_updated_at()` — sets `updated_at = now()` before update on every table that has it.
+- `is_staff()` / `is_owner()` — `security definer`, pinned `search_path`, used by RLS.
+- `prevent_category_cycle()` — rejects a `parent_id` that is not top-level or points to itself.
+- `publish_product(product_id)` — validates at least one image, sets `status`, `published_at`, and writes the audit entry in one transaction. Exposed only to staff.
+- `save_product(...)` — optional RPC for product + image ordering + audit in one transaction. If the Supabase client cannot express the transaction safely, use this function rather than sequential client calls.
+- `delete_product(product_id)` — soft delete, unpublish, audit. Never a hard delete.
+- `reorder_images(product_id, ordered_ids)` — one transaction.
 
-| Column | Type | Notes |
+---
+
+## 7. Seed data
+
+`supabase/seed.sql` is clearly fake and never run against production.
+
+- Inserts the three launch categories: Home Furniture, Office Furniture, Outdoor & More, with empty sub-categories.
+- Inserts the single `site_settings` row with empty values.
+- May insert clearly labelled sample products for local UI work only. They must use sample names and placeholder prices, never real client data or fabricated awards/statistics.
+- Does not create staff auth users. The first owner is created manually in Supabase Auth and mapped in `admin_users`; the exact steps go in `README.md`.
+
+---
+
+## 8. Queries the UI needs
+
+| Query | Filters / order | Index support |
 |---|---|---|
-| `id` | `TEXT` primary key | Fixed seeded id, not a generated uuid, so the row is addressable |
-| `businessName`, `phone`, `whatsapp`, `email`, `address`, `city`, `country` | `TEXT NOT NULL` | Contact details; defaults use placeholders |
-| `currency` | `TEXT NOT NULL` | Default `KES`; validated as a 3-letter code by `saveSettingsSchema` |
-| `timezone` | `TEXT NOT NULL` | Default `Africa/Nairobi`; validated as an IANA zone |
-| `dateFormat` | `TEXT NOT NULL` | Default `DD/MM/YYYY`; one of `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD` |
-| `notifyEnquiries`, `notifyBookings`, `notifyReservations` | `BOOLEAN NOT NULL` | All default `true` |
-| `createdAt`, `updatedAt` | `TIMESTAMP(3) NOT NULL` | `updatedAt` is written by Prisma `@updatedAt` |
+| Featured pieces for Home | `featured`, published, not deleted, `published_at desc`, limit 6–8 | `products_featured_idx`, `products_status_deleted_idx` |
+| Collections grid | category, sub-category, search, price, availability, published, not deleted; sort newest/price | category, status/deleted, price, created, search index |
+| Product by slug | published, not deleted, slug | unique slug index |
+| Related pieces | same category, published, not deleted, exclude current, limit 4 | `products_category_id_idx` |
+| Admin product list | search, status, category, deleted; paginated | status/deleted, category, search |
+| Admin enquiry list | status, date, product; paginated | `enquiries_status_created_idx` |
+| Public settings | single row | primary key |
 
-RLS is enabled with zero policies (default deny). Reads go through
-`getSettings()` (finance staff, matching the settings screen guard); writes go
-through `saveSettings()`, which is restricted to `owner`, `manager` and the
-seeded `ADMIN` role (DESIGN.md Section 7.4). There is no soft delete: this is
-configuration, not a furniture or customer record.
+Pagination is server-side with `limit` and an offset or cursor. The public grid never loads the entire catalogue.
 
 ---
 
-## 2.3 Vehicle sourcing requests (applied 2026-12-07)
+## 9. Open questions
 
-`prisma/schema.prisma` models `VehicleRequest` (`vehicle_requests`) and
-`supabase/migrations/20261207120000_add_vehicle_requests.sql` creates it. The
-table backs the public "Request a Vehicle" form (DESIGN.md Screen 6D) through
-`createVehicleRequest` (`src/features/request/actions.ts`). DESIGN.md Section 7
-specifies this model; it did not exist in the database before this change.
-
-**Applied 2026-12-07** through the Supabase MCP `apply_migration` tool and
-verified live: 22 columns, primary key, FK, three CHECK constraints and four
-indexes present; RLS enabled with zero policies; enum labels
-`NEW, SOURCING, FOUND, CLOSED`.
-
-**Version drift (open):** the MCP tool stamps its own version. The remote
-history records this migration as version **`20261207070351`** (name
-`add_vehicle_requests`), while the repository file is
-`20261207120000_add_vehicle_requests.sql`. A future `supabase db push` will
-therefore see the file as unapplied and re-run it once — the SQL is idempotent
-(`CREATE ... IF NOT EXISTS`, guarded `DO` blocks), so that is a no-op that then
-records `20261207120000`. Renaming the file to `20261207070351_…` would remove
-the drift but would also rewrite a committed migration filename; that is an
-owner decision.
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | `TEXT` primary key | Prisma `cuid()` |
-| `customerId` | `TEXT NOT NULL` | FK -> `customers.id`, `ON DELETE RESTRICT` (a customer with a request is never hard-deleted) |
-| `make` | `TEXT NOT NULL` | Required by the contract |
-| `model`, `bodyType`, `fuelType`, `transmission`, `colour`, `timeline`, `contactMethod`, `notes` | `TEXT NULL` | Free-text preferences; `bodyType`/`fuelType` are deliberately text, not the `vehicles` enums, because a request may be for "any" or for a body type the enum does not carry |
-| `yearFrom`, `yearTo` | `INTEGER NULL` | `CHECK` (`yearTo >= yearFrom` when both are present) |
-| `budgetMin`, `budgetMax` | `DECIMAL(14,2) NULL` | Money is never a float (AGENTS.md Section 8); `CHECK` non-negative and `budgetMax >= budgetMin` |
-| `assetFinance` | `BOOLEAN NOT NULL` | Default `false`; the visitor wants finance help |
-| `importOk` | `BOOLEAN NOT NULL` | Default `false`; an import is acceptable |
-| `status` | `VehicleRequestStatus NOT NULL` | Default `NEW`; enum `NEW`, `SOURCING`, `FOUND`, `CLOSED` (DESIGN.md Section 7's new/sourcing/found/closed) |
-| `createdAt`, `updatedAt` | `TIMESTAMP(3) NOT NULL` | `updatedAt` written by Prisma `@updatedAt` |
-| `deletedAt` | `TIMESTAMP(3) NULL` | Soft delete; customer records are never hard-deleted |
-
-Indexes: `customerId`, `status`, `createdAt` (the admin enquiries screen filters
-on status and sorts newest first).
-
-RLS is enabled with zero policies (default deny), matching every other
-application table. There are no Supabase-role policies to write yet because all
-application access goes through Prisma with the database owner role; adding
-anon/authenticated policies would expose rows to the PostgREST surface without
-a consumer. Consent is required by the Zod contract but has no column to
-persist — the same open gap as the contact, booking and sell forms.
+1. Is `in_stock` / `made_to_order` / `out_of_stock` the right availability vocabulary, or does the owner use another set?
+2. Do Office Furniture and Outdoor & More need sub-categories at launch, or only Home Furniture?
+3. Maximum images per product (proposed 8) and maximum upload size (proposed 8 MB).
+4. Whether a category slug may change after launch (it changes public filter URLs).
+5. Retention period for closed enquiries; the privacy notice must state it before launch.
 
 ---
 
-## 3. Migration log
+## 10. Migration log
 
-| Date | File | Change | Applied |
+| Date | Migration | Applied | Notes |
 |---|---|---|---|
-| 2026-12-10 | `20261209120000_add_booking_reference.sql` | Adds nullable `bookings.reference` `VARCHAR(20)` with unique constraint `bookings_reference_key`; no RLS change. Idempotent. | **No** — written 2026-12-10, owner applies via the Supabase SQL Editor, then runs `prisma/backfill-booking-reference.ts` (dry-run first) |
-| 2026-12-08 | `20261208120000_add_booking_customer_fk.sql` | Adds nullable `bookings.customerId` TEXT, FK -> `customers(id)` `ON DELETE SET NULL ON UPDATE CASCADE`, and `bookings_customerId_idx`; keeps the booking contact snapshot; no RLS change. Idempotent. | **Yes** — applied 2026-12-08 via the Supabase MCP `apply_migration` tool; column, index and constraint verified live; backfill linked 2/2 existing bookings (second run 0) |
-| 2026-12-07 | `20261207110000_security_hardening.sql` | Sets `trade-in-photos` private; adds partial unique index `customers_email_lower_key` on `lower(email)` for non-null emails on live customers; adds nullable `deals.consentGivenAt`. Adds no public-table RLS policies; application-table access remains default-deny for Supabase roles. | **Not reverified in this session.** The migration header records application via Supabase MCP on 2026-12-07; this session had no Supabase MCP tool or CLI to check migration history or live objects. |
-| 2026-12-07 | `20261207120000_add_vehicle_requests.sql` | Creates `vehicle_requests` and the `VehicleRequestStatus` enum (`NEW`, `SOURCING`, `FOUND`, `CLOSED`); FK to `customers` (`ON DELETE RESTRICT`); `CHECK` constraints on the year and budget ranges; indexes on `customerId`, `status`, `createdAt`; RLS enabled with zero policies (default deny); soft-delete `deletedAt`. Idempotent. | **Yes** — applied 2026-12-07 via the Supabase MCP `apply_migration` tool and recorded as version `20261207070351` (name `add_vehicle_requests`); table, constraints, indexes, RLS and enum verified live. See the version-drift note in Section 2.3. |
-| 2026-12-05 | `20261205110454_add_settings.sql` | Creates `settings` (single row, fixed id) with business contact details, `currency` default `KES`, `timezone` default `Africa/Nairobi`, `dateFormat` default `DD/MM/YYYY` and three notification booleans default `true`; seeds the China Furniture Center row with placeholder contact values; enables RLS with no policies. Idempotent. | **Yes** — applied 2026-12-05 via Supabase tooling and recorded as version `20261205110454`; table, columns and seed row verified live |
-| 2026-12-05 | `20261205103156_add_payment_status.sql` | Adds the `PaymentStatus` enum (`PENDING_VERIFICATION`, `CONFIRMED`, `FAILED`, `REFUNDED`), `payments.status` (NOT NULL, default `PENDING_VERIFICATION`), `payments.approvedAt` and the `payments_status_idx` index. Idempotent. | **Yes** — applied 2026-12-05 via Supabase tooling and recorded as version `20261205103156`; verified columns, enum values and index live |
-| 2026-12-04 | `20261204151700_add_vehicle_extra_fields.sql` | Adds `engineSize`, `drivetrain`, `colour`, `seats`, `doors`, `negotiable`, `newArrival`, `features` to `vehicles`; single atomic `ALTER TABLE`, `IF NOT EXISTS` so it is safe to re-run | Objects verified live 2026-12-05; file not recorded in `supabase_migrations.schema_migrations` |
-| 2026-12-04 | `20261204120000_add_payment_costing_shipment.sql` | Creates `payments`, `costing_items` and `shipments`; FK + lookup indexes; RLS enabled with zero policies (default deny); `deletedAt` on payments and costing items | Objects verified live 2026-12-05; file not recorded in `supabase_migrations.schema_migrations` |
-| 2026-12-03 | `20261203115800_add_trade_in_photos.sql` | Adds `photos TEXT[] DEFAULT ARRAY[]::TEXT[]` to `sell_submissions` (Phase 2, valuation photo URLs) | No — pending owner approval |
-| 2026-12-03 | `20261203120000_add_trade_in_storage_policy.sql` | Creates the private `trade-in-photos` bucket (8 MB, image MIME limit) with an `anon` INSERT-only policy plus staff select/insert/update/delete policies | No — pending owner approval |
-| 2026-12-03 | `20261203000000_add_public_auth_trigger.sql` | `handle_new_user()` provisions a public `users` row (role CUSTOMER) for every new `auth.users` insert | Yes — recorded in `supabase_migrations.schema_migrations` |
-| 2026-12-02 | `20261202220500_add_customers_and_deals.sql` | Creates `customers` and `deals` tables, `CustomerSource` / `DealType` / `DealStage` enums, FK + lookup indexes, RLS enabled on both (zero policies = default deny). Soft-delete `deletedAt` columns on both. | Yes — recorded in `supabase_migrations.schema_migrations`; both tables verified live 2026-12-05 |
-| 2026-12-02 | `20261202121500_storage_buckets_and_policies.sql` | Creates `vehicle-photos` (public) and `client-documents` (private) buckets and their RLS policies | Yes — recorded in `supabase_migrations.schema_migrations` |
+| — | — | No | No migrations exist yet; this document is the design baseline. |
+
+Update this table in the same change that adds a migration. Never mark a migration applied without checking the project.

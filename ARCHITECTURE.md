@@ -1,175 +1,260 @@
 # ARCHITECTURE.md: China Furniture Center
 
-How the system is built, how data moves, and why. Agents must read this before any work (AGENTS.md Section 1). Approved libraries are in `docs/STACK.md`, third-party services in `docs/INTEGRATIONS.md`.
+How the system is built, how data moves and why. Read this before any work (AGENTS.md Section 1). Approved libraries are in `docs/STACK.md`; third-party services are in `INTEGRATIONS.md`.
 
-Status: **proposed by the owner's research, v1.0.** Changes go through `docs/DECISIONS.md`.
-
----
-
-## 1. System at a glance
-
-```
-                          Cloudflare (DNS, proxy, Turnstile, Web Analytics)
-                                         |
-        Browser (public site, admin panel, purchase tracker)
-                                         |
-                              Vercel (Next.js App Router)
-        ┌────────────────────────────────┼────────────────────────────────┐
-        │ Server Components              │ Server Actions / Route Handlers │
-        │ (render + read data)           │ (mutations, uploads, webhooks)  │
-        └───────┬────────────────────────┴───────────────┬────────────────┘
-                │                                        │
-        Supabase                                  Cloudflare R2
-        Postgres + Auth + RLS                     public bucket  (vehicle photos)
-        (all business data, staff logins,         private bucket (client documents)
-         roles, audit log)                                 |
-                                                   Cloudflare CDN (media.[DOMAIN])
-                │
-        Brevo (transactional email)      Zoho Mail (staff mailboxes only)
-```
-
-There is **no separate always-on backend server.** The backend is TypeScript running as serverless functions inside the Next.js app on Vercel, plus the Supabase database. Nothing "sleeps" except a Supabase **Free** project (see Section 9).
+Status: **v2.0, aligned with the enquiry-led furniture brief.** This document describes the target architecture. Only the Next.js scaffold and the design tokens exist today; implementation progress is tracked in `docs/TASKS.md`.
 
 ---
 
-## 2. Languages and runtimes
+## 1. Product shape
 
-| Layer | Language |
+**China Furniture Center** is the online home of **Foshan Furniture Industry Limited**, founded in 2012 in Mombasa, Kenya. It is an editorial, enquiry-led catalogue, not an online shop.
+
+- **Public screens (6):** Home, Collections, Product Detail, About, Contact, Enquiry Confirmation.
+- **Admin screens (7):** Login, Dashboard, Products List, Add/Edit Product, Categories, Enquiries, Settings.
+- **No** cart, checkout, payment gateway or customer account. Visitors browse, open a piece and enquire by WhatsApp or the form.
+- **One** accent colour (brand red), one logo (the circular FOSHAN mark) and one type pairing (Cormorant Garamond + Inter) across every screen.
+
+The screen specifications and order are in `DESIGN.md`. The task board is `docs/TASKS.md`.
+
+---
+
+## 2. System at a glance
+
+```
+                         Cloudflare (DNS; optional Turnstile)
+                                        |
+             Browser (public catalogue + private admin panel)
+                                        |
+                          Vercel (Next.js App Router)
+        ┌───────────────────────────────┼───────────────────────────────┐
+        │ Server Components             │ Server Actions                │
+        │ render + read data            │ mutations, validation         │
+        │                               │ Route Handlers (uploads,      │
+        │                               │ health)                       │
+        └───────────────┬───────────────┴───────────────┬───────────────┘
+                        │                               │
+                    Supabase                         Brevo API
+        Postgres + Row Level Security        transactional email
+        Auth (staff only)                    (admin notification +
+        Storage (product images)              customer confirmation)
+```
+
+There is no separate always-on backend server. Application code runs as serverless functions inside Next.js on Vercel, with Supabase providing the database, staff authentication, file storage and access rules.
+
+---
+
+## 3. Languages and runtimes
+
+| Layer | Language / runtime |
 |---|---|
-| Frontend and backend application code | **TypeScript** (strict) |
-| UI | React (via Next.js) with Tailwind CSS |
-| Database, migrations, RLS policies, SQL functions | **SQL (PostgreSQL, PL/pgSQL where needed)** |
+| Frontend and backend application code | TypeScript (strict) |
+| UI | React 19 via Next.js 16 App Router, Tailwind CSS |
+| Database, migrations, RLS policies | SQL (PostgreSQL, PL/pgSQL where needed) |
+| Email | TypeScript calling the Brevo HTTP API |
 | Config and docs | JSON, Markdown |
 
-No other languages. No separate Express, Python or PHP service.
+No separate ORM, Express/Python/PHP service or second database. The Supabase client is the data access layer.
 
 ---
 
-## 3. Environments
-
-| Environment | Hosting | Supabase project | Notes |
-|---|---|---|---|
-| Local | `pnpm dev` | Local Supabase (CLI) | Fake seed data only |
-| Preview | Vercel preview deployments | `china-furniture-center-dev` (hosted) | Never contains real customer data |
-| Production | Vercel production | `china-furniture-center-prod` (hosted) | Real data, backups on, never reset |
-
-Rules: separate Supabase projects and separate R2 buckets per environment. Production secrets exist only in Vercel and the owner's password manager.
-
----
-
-## 4. Rendering and caching strategy
+## 4. Rendering and caching
 
 | Area | Strategy |
 |---|---|
-| Public pages (Home, Vehicles, Vehicle Detail, About, FAQ, legal) | Server Components, cached, **tag-based revalidation** when a vehicle is created, edited, sold or deleted |
-| Vehicle search and filters | Server-side, URL search params (shareable, no client state), server-side pagination |
-| Admin panel | Dynamic rendering, never cached, protected by middleware **and** server guards |
-| Purchase tracker (`/track/*`) | Dynamic, never cached, `noindex`, requires verified session |
-| Forms | Server Actions with Zod validation, optimistic UI only where safe |
+| Home | Server Component; static shell with tag-based revalidation for featured pieces and categories |
+| Collections | Server Component; filters and sort read from URL search params; server-side pagination; no full catalogue in the client |
+| Product Detail | Server Component; `generateStaticParams` for published slugs; revalidated when the product, its images or its category changes |
+| About, Contact | Server Components; static content plus the enquiry form |
+| Enquiry Confirmation | Static thank-you state, `noindex`; no personal data in the URL |
+| Admin panel | Dynamic, never cached, `noindex`; protected by middleware and server-side guards |
+| Enquiry form | Server Action; no cached personal data; rate limited and validated |
+
+Revalidation tags: `products`, `product:<slug>`, `categories`, `settings`, `enquiries`, `admin-products`. A successful mutation revalidates the tags it affects.
+
+All images use `next/image` with fixed 4:5 product ratios, correct `sizes` and `priority` only for the first hero or gallery image. Supabase Storage hostnames are declared in `next.config.ts` `images.remotePatterns` when the storage project exists.
 
 ---
 
-## 5. Authentication and roles
+## 5. Repository and module boundaries
 
-**Staff (employees)**
-- Supabase Auth, email and password, **invite-only** (public sign-up disabled).
-- An Owner or Manager invites a staff member from Admin Settings. The server generates the invite link and sends it through Brevo (do not rely on Supabase's built-in auth emails).
-- Roles: `owner`, `manager`, `accounts`, `sales` (matrix in `DESIGN.md` Section 7.4), stored in a `profiles` table and exposed to RLS and the app through a verified JWT claim.
-- **TOTP multi-factor authentication required** for `owner`, `manager`, `accounts`.
-- Central guard `requireRole()` in `src/server/auth`. Every server action and route handler calls it. Middleware is only a first line.
-- Deactivating a staff member (soft) revokes access immediately; their audit history stays.
+```
+/
+├─ AGENTS.md  DESIGN.md  README.md  ARCHITECTURE.md  INTEGRATIONS.md  opencode.json
+├─ .env.example
+├─ docs/
+│  ├─ STACK.md  DATABASE.md  API.md  DECISIONS.md  TASKS.md
+│  └─ design/                    # exported Stitch screens (reference images)
+├─ supabase/
+│  ├─ migrations/                # timestamped SQL, append-only
+│  ├─ tests/                     # RLS and function tests
+│  ├─ seed.sql                   # clearly fake sample data
+│  └─ config.toml
+├─ public/
+│  └─ brand/foshan_logo_mark_transparent.png
+├─ src/
+│  ├─ app/
+│  │  ├─ (public)/               # public navbar + footer
+│  │  │  ├─ page.tsx             # Home
+│  │  │  ├─ collections/
+│  │  │  ├─ products/[slug]/
+│  │  │  ├─ about/  contact/
+│  │  │  └─ enquiry/confirmation/
+│  │  ├─ (admin)/admin/          # admin shell (logo + sidebar)
+│  │  │  ├─ login/  products/  categories/  enquiries/  settings/
+│  │  ├─ api/                    # uploads, health
+│  │  ├─ layout.tsx  not-found.tsx  globals.css  sitemap.ts  robots.ts
+│  ├─ components/
+│  │  ├─ ui/                     # shadcn primitives, themed with tokens
+│  │  ├─ layout/                 # site-header, site-footer, admin-shell
+│  │  └─ shared/                 # product-card, section-header, empty-state
+│  ├─ features/
+│  │  ├─ products/   categories/  enquiries/  settings/  notifications/
+│  │  │  ├─ components/          # frontend-owned feature UI
+│  │  │  ├─ actions.ts           # server actions
+│  │  │  ├─ queries.ts           # server-only reads
+│  │  │  ├─ schemas.ts           # Zod contract
+│  │  │  ├─ types.ts
+│  │  │  └─ mocks.ts             # typed mock adapter until the backend exists
+│  ├─ server/                    # auth guards, Supabase clients, email provider
+│  ├─ lib/                       # env, formatting, constants, utils
+│  ├─ config/                    # site.ts, nav.ts
+│  ├─ hooks/
+│  └─ types/                     # generated database.ts and shared types
+└─ tests/                        # Playwright end to end
+```
 
-**Customers**
-- No customer accounts. They use the tracker: **reference number plus phone number, then a one-time code**.
-- Codes are hashed, expire in minutes, allow limited attempts, and errors never reveal whether a reference exists.
-- A successful check creates a short-lived, signed, HTTP-only session scoped to that single deal.
+Rules: feature-first domain code; one component per file in `PascalCase`; files in `kebab-case`; `@/` aliases `src/`; server-only modules import `server-only`; no barrel files except an agreed feature public API; no new top-level folder without approval and a `docs/DECISIONS.md` entry.
 
----
-
-## 6. Data and file flows
-
-**Reads:** Server Components call `features/*/queries.ts`, which use the Supabase server client. RLS is always on, so a bug in the app cannot expose another role's data.
-
-**Mutations:** Client calls a Server Action in `features/*/actions.ts`, which authenticates, authorises (`requireRole()`), validates with Zod, writes in a transaction (including the audit entry), revalidates tags, and returns a typed result.
-
-**Vehicle photo upload (admin)**
-1. Admin selects photos. The browser compresses and converts them to WebP (max 2000px).
-2. The browser asks a Server Action for a **presigned upload URL** (role checked).
-3. The browser uploads directly to the **R2 public bucket**.
-4. A server step validates the file (type, size, signature) and creates the size variants (about 400, 800, 1600px WebP) with `sharp`.
-5. The database stores only keys and metadata. Photos are served from `media.[DOMAIN]` through the Cloudflare CDN with long cache headers.
-
-**Client documents (ID, KRA PIN, finance documents, proofs of payment)**
-- Stored in the **R2 private bucket**, never public.
-- Access only through **short-lived signed URLs** generated by the server **after** a role check or tracker-session check, and each access is written to the audit log.
-- Document metadata and status live in Postgres under RLS.
-
-**Notifications**
-- Stage changes, document decisions and payment events write a row to a notifications outbox in the same transaction. A sender delivers email through the provider interface in `src/server/notifications`. Failures are retried. Channels (email now, SMS and WhatsApp later) plug in behind the same interface.
-
----
-
-## 7. Security layers
-
-1. Cloudflare proxy and SSL (Full strict), HSTS, Turnstile on public forms and tracker lookup.
-2. Rate limiting for OTP, lookup and form endpoints (Postgres-based limiter to avoid another vendor).
-3. Zod validation at every boundary; no raw SQL concatenation.
-4. Supabase Auth with MFA for privileged roles; RLS default deny on every table.
-5. Service role key server-only; R2 credentials server-only; no secrets in the client bundle.
-6. Private documents only via short-lived signed URLs; access audited.
-7. Audit log for stage changes, payments, document decisions, role changes, data requests, exports.
-8. Security headers (CSP, frame, referrer, permissions policy) set in `next.config.*` after approval.
-9. Dependabot and secret scanning on the repository.
-
-Privacy follows the Kenya Data Protection Act, 2019 and the Privacy Policy screen (data requests, minimisation, retention, no personal data in logs).
+Public layout and admin layout are built once and shared. Pages do not copy the navbar, footer or sidebar.
 
 ---
 
-## 8. Observability
+## 6. Data access and mutations
 
-- Error tracking: Sentry (free plan) once the first public pages are live.
-- Uptime: a free uptime monitor pinging the public site and a health route (also keeps a Free Supabase project active during development).
-- Analytics: Cloudflare Web Analytics (cookie-free). Add consent handling before any analytics that sets cookies.
-- Logs: no personal data, no secrets.
+**Reads.** Server Components call `features/<domain>/queries.ts`. Queries use the Supabase server client and rely on RLS. The browser never calls Supabase directly and never receives a service-role key.
+
+**Mutations.** A client interaction calls a Server Action in `features/<domain>/actions.ts`. The action:
+
+1. Authenticates and authorises through one central guard (`requireStaff()` or `requireOwner()` in `src/server/auth`).
+2. Validates input with the feature's Zod schema.
+3. Writes through the Supabase server client, using a Postgres function/RPC for multi-step writes so they run in one transaction.
+4. Writes the audit entry for sensitive changes.
+5. Revalidates affected tags.
+6. Returns `{ ok: true, data } | { ok: false, error: { code, message, fieldErrors? } }`.
+
+Raw errors, stack traces and database messages never reach the UI.
+
+**Until the backend exists.** Frontend work may use `src/features/<domain>/mocks.ts` with the same signatures as the real `queries.ts` functions. Each mock is marked `// MOCK: remove when backend ready`. The backend swaps the implementation without changing the UI.
 
 ---
 
-## 9. Free-tier realities (read before launch)
+## 7. Public enquiry flow
 
-| Item | Reality |
+1. The visitor submits the Contact form, or a Product Detail enquiry with the product prefilled.
+2. The client validates for speed; the Server Action validates again with Zod. The action also checks a honeypot field and a rate limit, and verifies Cloudflare Turnstile when it is enabled.
+3. The enquiry row is inserted with status `new`. The product reference is nullable, so a general contact enquiry is valid.
+4. The server sends two Brevo messages: an admin notification to the business inbox and a confirmation to the customer when an email address was supplied. Both sit inside a defensive `try/catch`; a mail failure is logged without personal data and **never** fails the enquiry.
+5. The action revalidates the admin enquiry tag and redirects to `/enquiry/confirmation`. The confirmation page contains no name, phone, email or message.
+6. Staff read and update the enquiry in `/admin/enquiries` (New, Contacted, Closed). Enquiries are never hard-deleted.
+
+Phone-only enquiries still succeed; no customer email is invented or required.
+
+---
+
+## 8. Product image flow
+
+1. An authenticated staff member selects images in Add/Edit Product. The browser checks type and size for fast feedback.
+2. The browser sends `multipart/form-data` to `POST /api/admin/uploads/product-image`.
+3. The route handler checks the Supabase session and staff role, then validates MIME type, file size (max 8 MB) and the file signature. JPEG, PNG and WebP only.
+4. The file is uploaded to the public `product-images` bucket under `products/<product-id>/<uuid>.<ext>`. The object path, alt text, sort order and cover flag are saved with the product.
+5. The product, its images and the audit entry are written in one Postgres transaction/RPC.
+6. The public site reads the public object URL and serves it through `next/image`. The bucket allows public reads and staff-only writes; the catalogue collects no customer files.
+
+Direct browser-to-bucket uploads with signed URLs are deliberately not used in v1: the catalogue is small, and routing uploads through one validated endpoint keeps the storage policy simple. If volume grows, add signed uploads behind the same server-side permission check.
+
+---
+
+## 9. Authentication and access
+
+**Staff only.**
+
+- Supabase Auth, email + password, invite-only. Public sign-up is disabled.
+- An `admin_users` row maps the Supabase auth user to a display name, role (`owner` or `admin`) and active flag. The role is read from the database, not trusted from the client.
+- TOTP MFA is required for staff accounts. Sessions are refreshed by middleware; every server action and route handler checks auth again through `requireStaff()`.
+- Middleware redirects unauthenticated `/admin/*` requests to `/admin/login`. Middleware is a convenience, never the only gate.
+- Deactivating a staff member sets `is_active = false` and revokes access; audit history stays.
+- There are no customer accounts and no public profile area.
+
+RLS is default deny. Helper functions `is_staff()` and `is_owner()` are `security definer` functions with a pinned `search_path`, so policies can check the caller without recursive policy lookups.
+
+---
+
+## 10. Security layers
+
+1. Supabase RLS on every table, default deny; explicit policies for anonymous visitors and staff.
+2. Zod validation at every boundary: forms, server actions, route handlers, environment variables and third-party responses.
+3. Rate limiting on the public enquiry action; Turnstile verification when enabled. No raw SQL string concatenation.
+4. Staff-only storage writes; upload type, size and signature validation server-side.
+5. Service-role key, if ever required, is server-only and never exposed through a `NEXT_PUBLIC_` variable. The default client uses the anon key plus the staff session.
+6. Security headers (CSP, frame, referrer, permissions policy) in `next.config.*` after approval.
+7. Audit log for product publish/unpublish/delete, category changes, settings changes and staff access changes.
+8. Personal data (name, phone, email, message) is minimised, restricted to staff and never written to logs. The Kenya Data Protection Act, 2019 and the owner's privacy notice govern retention and access requests.
+9. Dependencies kept minimal; `pnpm audit` before a dependency task is reported done.
+
+---
+
+## 11. Environments and deployment
+
+| Environment | Hosting | Supabase project | Notes |
+|---|---|---|---|
+| Local | `pnpm dev` | Local Supabase via CLI | Fake seed data only |
+| Preview | Vercel preview | `china-furniture-center-dev` | Never real customer data |
+| Production | Vercel production | `china-furniture-center-prod` | Real data, backups on, never reset |
+
+Separate Supabase projects and storage buckets per environment. Production secrets live only in Vercel and the owner's password manager. Database changes are timestamped SQL migrations applied with the Supabase CLI; no manual dashboard edits and no ORM migration track.
+
+Environment variables are read only through `src/lib/env.ts`, validated with Zod at startup. `.env.example` lists names and placeholders only. The required set for v1 is documented in `INTEGRATIONS.md` Section 8.
+
+---
+
+## 12. Observability and operations
+
+- Vercel function logs and build logs; no personal data or secrets in log lines.
+- Brevo delivery statistics for transactional email.
+- Optional Sentry for error tracking and an uptime monitor for the public site and `/api/health` after launch.
+- Supabase daily backups on the production plan; test restores before launch.
+- A lightweight `/api/health` route reports application and database reachability without exposing version details.
+
+---
+
+## 13. Out of scope and open questions
+
+**Out of scope by design:** any feature outside the 13 screens in DESIGN.md, including commerce, customer accounts, SMS/WhatsApp automation and a second media provider.
+
+**Open questions for the owner:**
+
+1. Final domain and DNS owner.
+2. Verified Brevo sender address and business reply-to mailbox.
+3. Showroom address, phone, WhatsApp number, email and opening hours (placeholders until supplied).
+4. Final sub-category list for Home Furniture and whether Office/Outdoor need sub-categories at launch.
+5. Whether Turnstile is enabled at launch or added during hardening.
+6. Map provider: plain embed or Leaflet/OpenStreetMap.
+
+---
+
+## 14. Implementation status
+
+| Area | Status |
 |---|---|
-| Vercel **Hobby** | Restricted to non-commercial personal use. A live business site needs **Vercel Pro** (about $20 per seat per month). Hobby is acceptable only for development and previews. |
-| Supabase **Free** | 500 MB database, 1 GB file storage, 5 GB bandwidth, 50,000 monthly active users, **project pauses after 7 days of inactivity**, no daily backups. Use it for development. Production runs on **Supabase Pro** (about $25 per month): no pausing, backups, 8 GB database. |
-| Photos and documents | Kept in **Cloudflare R2** (10 GB free, zero egress fees), not in Supabase Storage, so image traffic does not consume Supabase bandwidth. |
-| Zoho Mail **Free** | Staff mailboxes only: up to 5 users, 5 GB each, web and mobile apps, **no IMAP, POP or SMTP**, and a 6th user forces every user onto a paid plan. It cannot send email from the website. |
-| Brevo **Free** | 300 emails per day (checked November 2026). Enough for notifications at launch; watch the daily cap. |
+| Next.js scaffold, TypeScript, Tailwind, fonts, design tokens | Done |
+| Logo at `public/brand/foshan_logo_mark_transparent.png` | Done |
+| `.env.example` and documentation baseline | Done |
+| Public navbar, footer, admin shell, `src/config/site.ts` | Not started |
+| Supabase schema, RLS, storage bucket, seed | Not started |
+| Staff auth and guards | Not started |
+| Brevo provider and enquiry action | Not started |
+| 6 public screens, 7 admin screens | Not started |
+| Tests, accessibility and launch hardening | Not started |
 
-Pricing was checked in November 2026 and changes often. Re-verify before committing the client to a price.
-
-### Cost summary (approximate)
-
-| Stage | Monthly cost |
-|---|---|
-| Development | $0 (Vercel Hobby for previews, Supabase Free, R2 free, Brevo free) |
-| **Production (recommended)** | **about $45** (Vercel Pro $20 + Supabase Pro $25; R2, Brevo, Turnstile, Cloudflare DNS, Zoho free) |
-| Lower-cost production alternative | about $30 (Cloudflare Workers via OpenNext, paid Workers plan $5, plus Supabase Pro $25). Commercial use is allowed on Cloudflare, but the free Workers plan has a 3 MiB worker size limit and the adapter has gaps (see `INTEGRATIONS.md`). Decide in `DECISIONS.md`. |
-
----
-
-## 10. Scaling and change paths
-
-- Database grows: Supabase compute add-ons, then read replicas.
-- Photos grow: R2 beyond 10 GB is about $0.015 per GB per month, no egress fees.
-- Email grows: Brevo Pro or move to a higher plan; keep the provider interface.
-- SMS and WhatsApp: add providers behind `src/server/notifications` without touching features.
-- Hosting move: the app is standard Next.js; moving between Vercel and Cloudflare is an adapter and config change, not a rewrite.
-
----
-
-## 11. Open questions for the owner
-
-1. Final domain name and where the DNS lives (Cloudflare, planned).
-2. Staff headcount (Zoho Free allows 5 mailboxes).
-3. Bank account details to show clients (placeholders until supplied).
-4. SMS provider and budget; WhatsApp Business API or click-to-chat links only.
-5. Whether China Furniture Center pays Vercel and Supabase directly or the cost is billed through the developer.
+The next build task is the Home screen (DESIGN.md Section 11), after the shared header and footer exist.

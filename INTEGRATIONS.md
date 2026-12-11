@@ -1,140 +1,185 @@
 # INTEGRATIONS.md: Third-party services
 
-Every external service the system uses: purpose, plan, limits, environment variables, setup notes and the trap to avoid. Prices and limits were checked in November 2026 and change often, so re-verify before launch. Items marked **UNVERIFIED** were not checked.
+Every external service the system uses: purpose, plan, limits, environment variables, setup notes and the trap to avoid. Limits were checked in November 2026 and change often; re-verify before launch.
 
-All secrets live in environment variables (names in `.env.example`). Never commit a value.
+All secrets live in environment variables. `.env.example` lists names and placeholders only. Never commit a value or paste a key into a component, a log or a document.
 
 ---
 
 ## 1. Vercel (hosting)
 
-- **Purpose:** hosts the Next.js app (public site, admin, serverless server code).
-- **Plan:** Hobby for development and previews only. **Production requires Pro (about $20 per seat per month).** Vercel's fair-use rules limit Hobby to non-commercial personal use.
-- **Setup:** connect the GitHub repo, set environment variables per environment, add the production domain, enable preview deployments.
-- **Trap:** putting the live business site on Hobby breaks the terms of service.
-- **Alternative:** Cloudflare Workers through the OpenNext adapter. Commercial use is allowed, but the free Workers plan has a 3 MiB compressed worker limit, a 10 ms CPU limit, and Node.js middleware is not yet supported by the adapter. Needs a decision in `DECISIONS.md` before use.
+- **Purpose:** hosts the Next.js app: public catalogue, private admin panel, Server Actions and the upload route handler.
+- **Plan:** Hobby for development and previews only. **Production requires Pro** (about $20 per seat per month); Vercel's fair-use rules limit Hobby to non-commercial personal use.
+- **Setup:** connect the GitHub repository, add environment variables per environment, add the production domain, enable preview deployments.
+- **Trap:** running the live business site on Hobby breaks the terms of service. Keep preview and production variables separate.
+- **Build settings:** `pnpm build`, Node version pinned to the project's supported LTS, no custom output directory.
 
-## 2. Supabase (database and auth)
+---
 
-- **Purpose:** Postgres, Auth, RLS. All business data and staff accounts.
-- **Plan:** Free for development (500 MB database, 1 GB file storage, 5 GB bandwidth, 50,000 monthly active users, **pauses after 7 days of inactivity**, no daily backups, 2 free projects). **Production on Pro (about $25 per month):** no pausing, daily backups with 7-day retention, 8 GB database.
+## 2. Supabase (database, auth and storage)
+
+- **Purpose:** the whole backend: PostgreSQL for categories, products, images, enquiries, staff records and settings; Row Level Security for access control; Auth for staff login; Storage for product photography.
+- **Plan:** Free for development (500 MB database, 1 GB storage, 5 GB bandwidth, **pauses after 7 days of inactivity**, no daily backups). **Production on Pro** (about $25 per month) for no pausing, daily backups and a larger database.
 - **Projects:** `china-furniture-center-dev` and `china-furniture-center-prod`, never shared.
-- **Setup:** disable public sign-up; enable TOTP MFA; create `profiles` and role mapping via migrations; expose the role as a JWT claim using a custom access token hook (verify the current Supabase docs for the exact mechanism); never use the service role key in client code.
-- **Staff emails:** generate invite and reset links on the server and send them through the Brevo API. Do not depend on Supabase's built-in email sender.
-- **Keep-alive (development only):** a free uptime monitor or scheduled job pinging the dev project prevents a pause. Not a substitute for Pro in production.
-- **Env:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the older name is "anon key"; check the current naming), `SUPABASE_SERVICE_ROLE_KEY` (server only).
 
-## 3. Cloudflare
+### 2.1 Postgres and RLS
 
-### 3.1 DNS and proxy
-- **Purpose:** DNS for the domain, proxy and SSL, basic DDoS protection.
-- **Plan:** Free.
-- **Setup:** SSL mode Full (strict); always HTTPS; HSTS after testing; add records for Vercel, Zoho Mail (MX, SPF, DKIM) and Brevo (on a `send.` subdomain) so they do not conflict.
+- Schema changes are timestamped SQL migrations in `supabase/migrations/`, applied with the Supabase CLI. Never edit an applied migration or change the database by hand.
+- RLS is enabled on every table, default deny. Anonymous visitors may read published products and categories, and insert an enquiry; they may not read drafts, enquiries, staff records, settings writes or audit rows.
+- Helper functions `is_staff()` and `is_owner()` are `security definer` with a pinned `search_path`. Policies use them instead of recursive table reads.
+- The full table design, constraints and policy matrix are in `docs/DATABASE.md`.
 
-### 3.2 R2 (images and documents)
-- **Purpose:** vehicle photos (public bucket) and client documents (private bucket).
-- **Plan:** Free tier of 10 GB storage per month, 1 million Class A operations, 10 million Class B operations, and **no egress fees**. Beyond that, storage is about $0.015 per GB-month.
-- **Buckets:** `china-furniture-center-media-[env]` (public, served from `media.[DOMAIN]` through the CDN) and `china-furniture-center-private-[env]` (never public).
-- **Setup:** S3 API token scoped to the two buckets; CORS for presigned uploads from the site origin only; cache headers on public objects.
-- **Trap:** private documents must never be placed in the public bucket. Access only through short-lived signed URLs after a permission check.
-- **Env:** `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_PUBLIC`, `R2_BUCKET_PRIVATE`, `R2_PUBLIC_BASE_URL`.
+### 2.2 Auth
 
-### 3.3 Turnstile (bot protection)
-- **Purpose:** protects contact, enquiry, booking, request, sell and tracker forms.
-- **Plan:** Free.
-- **Rule:** always verify the token on the server.
-- **Env:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`.
+- Staff-only, email + password, invite-only. Public sign-up is disabled.
+- Staff are created by the owner in Supabase Auth and mapped to an `admin_users` row. There is no self-service registration.
+- TOTP MFA is required for staff accounts.
+- The app uses the anon/publishable key plus the staff session; the service-role key is not required for normal catalogue operations. If it is ever used for an administrative task, it stays in `src/server/**` and never reaches the browser.
+- Middleware refreshes the session. Every server action and route handler checks auth itself through `requireStaff()` / `requireOwner()`.
 
-### 3.4 Web Analytics
-- **Purpose:** privacy-friendly traffic stats without cookies.
-- **Plan:** Free. Add a consent step before adding any analytics that sets cookies.
+### 2.3 Storage (product images)
 
-## 4. Zoho Mail (staff mailboxes)
+This project uses **Supabase Storage** for all product photography. It is the only media provider.
 
-- **Purpose:** staff addresses like `info@[DOMAIN]`.
-- **Plan:** Forever Free. **Up to 5 users, 5 GB each, web access and mobile apps, one domain. IMAP, POP and ActiveSync are not included, and SMTP is not available.** A 6th user requires paid licences for the whole organisation (paid plans start around $1 per user per month).
-- **Setup:** verify the domain, add MX, SPF and DKIM records in Cloudflare DNS (DNS only, not proxied), create mailboxes.
-- **Trap:** the website cannot send email through Zoho Free. Transactional email goes through the Brevo API. Set `Reply-To` to a Zoho mailbox so customer replies reach staff.
+- **Bucket:** `product-images`.
+- **Visibility:** public read; writes restricted to authenticated staff through RLS policies on `storage.objects`.
+- **Path convention:** `products/<product-id>/<uuid>.<ext>`.
+- **Limits:** 8 MB per file; MIME types `image/jpeg`, `image/png`, `image/webp`; validate the file signature server-side, not only the browser's declared type.
+- **Access:** public object URLs for product cards and galleries; no signed URLs needed because the images are intentionally public. Uploads go through `POST /api/admin/uploads/product-image`, which checks the staff session before writing.
+- **Cleanup:** deleting a product soft-deletes the row and removes its images through the same server-side flow; orphaned objects are reported by a periodic check, not deleted blindly.
+- **Performance:** serve through `next/image` with fixed 4:5 ratios and correct `sizes`. Supabase's image transformation is an optional paid feature; do not depend on it at launch.
 
-## 5. Brevo API (transactional email)
+### 2.4 Supabase environment variables
 
-- **Purpose:** enquiry notifications to the admin and enquiry confirmations to customers, plus tracker updates, one-time codes, staff invites and receipts.
-- **How:** the app sends email through the **Brevo API** — a native `fetch` `POST https://api.brevo.com/v3/smtp/email` from `src/server/email/brevo.ts` (payload helpers in `src/server/email/brevo-payload.ts`). An enquiry submit persists the enquiry row, then sends the admin notification and the customer confirmation inside a defensive `try/catch`, so a mail failure never fails the enquiry itself.
-- **Plan:** Free: 300 emails per day (checked November 2026). Re-verify pricing and limits before launch.
-- **Setup:** verify a sending subdomain (for example `send.[DOMAIN]`) with SPF and DKIM; add DMARC; from-address `no-reply@send.[DOMAIN]`; reply-to a Zoho mailbox.
-- **Provider interface:** sending stays behind the provider-agnostic interface so the provider can be swapped without touching features.
-- **Env:** `BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`.
-
-## 6. Stitch MCP (design access for the frontend agent)
-
-- **Purpose:** lets the frontend agent read the approved Stitch screens (HTML and screenshots) instead of guessing.
-- **Get a key:** open Stitch, profile icon, Stitch Settings, API Keys, Create Key.
-- **Official endpoint:** `https://stitch.googleapis.com/mcp`, authenticated with an `X-Goog-Api-Key` header.
-- **Community option:** the `@_davideast/stitch-mcp` proxy (run with `npx`), which adds convenience tools such as `get_screen_code` and `get_screen_image` and reads `STITCH_API_KEY` from the environment.
-- **OpenCode config (shape only, verify against the installed OpenCode version's docs):**
-
-```json
-{
-  "mcp": {
-    "stitch": {
-      "type": "remote",
-      "url": "https://stitch.googleapis.com/mcp",
-      "headers": { "X-Goog-Api-Key": "{env:STITCH_API_KEY}" },
-      "enabled": true
-    }
-  }
-}
-```
-
-- **Safer workflow (required):** do not depend on the live MCP for every task. Export each approved screen once and commit it:
-  - `docs/design/<screen-name>/code.html` (Stitch's HTML)
-  - `docs/design/<screen-name>/desktop.png` and `mobile.png` (screenshots)
-  The agent builds from these files and `DESIGN.md`. The HTML is a **visual and structural reference only**: the agent rebuilds it with project components and tokens, never pastes it in.
-- **Check:** confirm the chosen frontend model can call MCP tools and whether it accepts images. If it cannot read screenshots, rely on the HTML plus `DESIGN.md`.
-- **Env (local dev only, not used by the app):** `STITCH_API_KEY`. Never commit it.
-
-## 7. GitHub
-
-- Repository, pull requests, **Dependabot** and secret scanning (free), optional GitHub Actions for lint, typecheck, test and build.
-
-## 8. Sentry (optional, after launch of public pages)
-
-- Error tracking. Free plan. Verify current limits. Keep server instrumentation light if hosting on Cloudflare (worker size limit).
-- **Env:** `SENTRY_DSN`.
-
-## 9. Uptime monitoring (optional)
-
-- Any free uptime monitor pinging the site and a `/api/health` route. Also keeps a Free Supabase dev project active.
-
-## 10. Maps
-
-- Showroom location: a plain map embed (no API key) or Leaflet with OpenStreetMap. Do not use the Google Maps JavaScript API (billing required).
-
-## 11. Not free or UNVERIFIED (decide later)
-
-| Service | Purpose | Status |
+| Variable | Scope | Notes |
 |---|---|---|
-| Africa's Talking | SMS notifications and OTP | Pay per SMS. **UNVERIFIED** current rates |
-| WhatsApp Business Cloud API (Meta) | Automated WhatsApp updates | Per-message pricing and template approval. **UNVERIFIED**. Until decided, use free click-to-chat (`wa.me`) links |
-| M-Pesa Daraja | Optional small reservation deposits | Disabled by default; most payments are bank, finance and cash |
-| Domain registration | The site domain | Paid yearly by the client |
+| `NEXT_PUBLIC_SUPABASE_URL` | public | Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Publishable/anon key; safe in the browser because RLS enforces access |
 
-## 12. Environment variables
+No service-role key is required in `.env.example` for v1. If one is added later, it is server-only and recorded in `docs/DECISIONS.md`.
 
-Defined in `src/lib/env.ts` (validated with Zod) and listed by name in `.env.example`. A missing required variable must fail the build with a clear message.
+---
 
-| Variable | Scope | Required | Notes |
+## 3. Brevo API (transactional email)
+
+### 3.1 Purpose
+
+Brevo sends the two transactional messages created by the enquiry flow:
+
+1. **Admin notification** to the business inbox: product (if any), visitor name, phone, email, message and submission time.
+2. **Customer confirmation** to the visitor when an email address was supplied: a short thank-you, a copy of the message and the showroom contact details.
+
+Brevo is not used for marketing campaigns, newsletters or bulk mail.
+
+### 3.2 How the integration works
+
+- **Endpoint:** `POST https://api.brevo.com/v3/smtp/email`.
+- **Headers:** `api-key: <BREVO_API_KEY>`, `content-type: application/json`, `accept: application/json`.
+- **Payload shape:** `sender` (verified business sender), `to`, `replyTo`, `subject`, `htmlContent`, `textContent` and optional `tags` such as `enquiry-admin` or `enquiry-customer`.
+- **Code location:** `src/server/email/brevo.ts` (transport) and `src/server/email/templates/` (HTML and text templates). Features call a provider-agnostic interface in `src/server/notifications`, never Brevo directly.
+- **No SDK:** the integration uses native `fetch`, so there is no extra dependency to maintain.
+- **Sender:** the verified business address held in `src/config/site.ts`; the reply-to is the same mailbox so customer replies reach staff. Do not hard-code an address in a component.
+
+### 3.3 Send sequence and failure policy
+
+1. Validate the enquiry and insert the row first.
+2. Send the admin notification.
+3. Send the customer confirmation when an email exists.
+4. Each send is wrapped in `try/catch`. A failure is logged with the message id and error code **without** the body, email address or phone number, and the enquiry still succeeds.
+5. The success screen does not claim that an email was delivered; it says the enquiry was received.
+
+Never send email before the database write, and never let a mail failure turn a valid enquiry into an error page.
+
+### 3.4 Setup
+
+- Verify a sending domain or sender in Brevo.
+- Add SPF, DKIM and DMARC records where the domain's DNS is managed.
+- Set the business reply-to mailbox.
+- Test both messages to a controlled inbox before launch.
+- Keep the API key server-only. Rotate it if it is ever exposed.
+
+### 3.5 Limits
+
+- **Free:** 300 emails per day (checked November 2026). Enough for launch; watch the daily cap during busy periods.
+- Re-verify the current plan, limits and API version before launch.
+
+### 3.6 Environment variable
+
+| Variable | Scope | Notes |
+|---|---|---|
+| `BREVO_API_KEY` | server | Never in a `NEXT_PUBLIC_` variable, never logged |
+
+---
+
+## 4. Cloudflare (DNS and optional bot protection)
+
+- **DNS:** free plan; manage the domain's records, SSL mode Full (strict) and HTTPS.
+- **Turnstile (optional):** can protect the public enquiry form. The server must verify the token; a client-only check is not enough. When enabled, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` to `.env.example` and `src/lib/env.ts`.
+- **Single media provider.** Product images live in Supabase Storage. Do not add a second object-storage bucket or a separate CDN for them.
+- **Web Analytics:** optional and cookie-free; add consent handling before any analytics that sets cookies.
+
+---
+
+## 5. Stitch MCP (design reference)
+
+- **Purpose:** lets the frontend agent read approved Stitch screens instead of guessing.
+- **Safer workflow:** export each approved screen once and commit it under `docs/design/<screen>/` (`desktop.png`, `mobile.png`, optional `code.html`). The HTML is a structural reference only; rebuild it with project components and tokens, never paste it in.
+- **Env (local only):** `STITCH_API_KEY`; never used by the app and never committed.
+
+---
+
+## 6. GitHub
+
+- Repository, pull requests, Dependabot and secret scanning.
+- Optional GitHub Actions for `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` and `pnpm build`.
+- Never commit `.env*` files other than `.env.example`.
+
+---
+
+## 7. Maps
+
+- Showroom location: a plain map embed with no API key, or Leaflet with OpenStreetMap.
+- Do not use the Google Maps JavaScript API; it requires billing and an API key.
+- The address remains a bracketed placeholder until the owner supplies it.
+
+---
+
+## 8. Environment variables
+
+Defined in `src/lib/env.ts` and validated with Zod at startup. A missing required variable fails with a clear message, not a runtime surprise.
+
+| Variable | Scope | Required | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | public | yes | Canonical URL |
-| `NEXT_PUBLIC_SUPABASE_URL` | public | yes | |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public | yes | Previously "anon key" |
-| `SUPABASE_SERVICE_ROLE_KEY` | server | yes | Never exposed |
-| `R2_ACCOUNT_ID` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` | server | yes | |
-| `R2_BUCKET_PUBLIC` `R2_BUCKET_PRIVATE` | server | yes | |
-| `R2_PUBLIC_BASE_URL` | public | yes | `https://media.[DOMAIN]` |
-| `BREVO_API_KEY` `EMAIL_FROM` `EMAIL_REPLY_TO` | server | yes | |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` `TURNSTILE_SECRET_KEY` | public / server | yes | |
-| `TRACKER_SESSION_SECRET` | server | yes | Signs tracker sessions |
-| `CRON_SECRET` | server | when cron is used | Protects scheduled endpoints |
-| `SENTRY_DSN` | server | no | |
-| `STITCH_API_KEY` | local only | no | Design access for the agent |
+| `NEXT_PUBLIC_SUPABASE_URL` | public | yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | yes | Supabase anon/publishable key (RLS-protected) |
+| `BREVO_API_KEY` | server | yes | Brevo transactional email |
+| `NEXT_PUBLIC_APP_URL` | public | yes | Canonical site URL and links in emails |
+
+When Turnstile is enabled, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. The sender address is business data from `src/config/site.ts`, not an environment secret.
+
+---
+
+## 9. Services intentionally not used
+
+| Service | Why not |
+|---|---|
+| Second object-storage provider | Supabase Storage covers public product images; one provider is simpler |
+| Resend / SMTP | Brevo is the approved transactional email provider |
+| Payment provider | The site is a catalogue; it never takes payment |
+| Customer accounts | Visitors enquire as guests; there is no customer login |
+| SMS / WhatsApp Business API | Click-to-chat links are free and enough for enquiries |
+| ORM | Supabase SQL migrations and the Supabase client are the single data path |
+| Zoho Mail or a second mail provider | Staff mailboxes can be arranged separately; the app only sends through Brevo |
+
+---
+
+## 10. Setup checklist per environment
+
+- [ ] Supabase project created; public sign-up disabled; staff user invited.
+- [ ] `product-images` bucket created; public read and staff write policies applied.
+- [ ] Migrations applied; RLS tests pass.
+- [ ] Brevo sender/domain verified; SPF, DKIM and DMARC configured.
+- [ ] `.env.example` copied to the local environment; real values never committed.
+- [ ] Vercel environment variables added for preview and production.
+- [ ] Test enquiry sends both emails and appears in the admin list.
+- [ ] Upload accepts JPEG/PNG/WebP under 8 MB and rejects other types.
