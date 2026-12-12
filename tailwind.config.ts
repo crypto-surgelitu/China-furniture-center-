@@ -18,6 +18,15 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-body)"],
         heading: ["var(--font-heading)"],
+        body: ["var(--font-body)"],
+      },
+      maxWidth: {
+        // DESIGN.md §5 — max content width 1320px
+        content: "1320px",
+      },
+      letterSpacing: {
+        // DESIGN.md §4 — small uppercase labels, 0.12em
+        label: "0.12em",
       },
     },
   },

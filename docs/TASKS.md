@@ -2,8 +2,8 @@
 
 Shared board (AGENTS.md Section 11). One task at a time. Each task has an owner (`frontend` or `backend`), a status (`todo`, `in progress`, `blocked`, `done`) and a note.
 
-**Last updated:** 2026-12-11
-**Current milestone:** foundation complete; first screen not started.
+**Last updated:** 2026-12-12 (post frontend-auditor round 1)
+**Current milestone:** foundation complete; shared public layout built, audited and staged (Phase 2 Part 1); Home screen not started.
 
 ---
 
@@ -15,8 +15,8 @@ Shared board (AGENTS.md Section 11). One task at a time. Each task has an owner 
 | F2 | Design tokens, Cormorant Garamond + Inter, base styles | frontend | done | `tailwind.config.ts`, `globals.css`, `layout.tsx` |
 | F3 | Logo at `public/brand/foshan_logo_mark_transparent.png` | frontend | done | 492 × 491 PNG, correct path |
 | F4 | `.env.example`, `.gitignore` opt-in, documentation baseline | shared | done | Names and placeholders only |
-| F5 | `src/config/site.ts` with bracketed business placeholders | frontend | todo | `[ADDRESS HERE]`, `[PHONE HERE]`, `[EMAIL HERE]`, `[WHATSAPP HERE]`, hours |
-| F6 | Public layout: header, mobile menu, footer, WhatsApp button | frontend | todo | Built once in `components/layout/`; DESIGN.md Section 5a |
+| F5 | `src/config/site.ts` with bracketed business placeholders | frontend | done | All placeholders present incl. `contact.whatsapp = "[WHATSAPP HERE]"` (added 2026-12-12 for the floating button) |
+| F6 | Public layout: header, mobile menu, footer, WhatsApp button | frontend | done | `Navbar.tsx`, `Footer.tsx`, `WhatsAppButton.tsx` in `components/layout/`, mounted from root `layout.tsx`. QA passed at 360/390/768/1024/1280/1440: no horizontal scroll, logo clear space ≥¼ diameter, all header targets ≥44px, header shrinks 80→72px on scroll, reduced-motion honoured. frontend-auditor round 1 (2026-12-12): no CRITICAL; H1 fixed (footer contrast), H2 deferred to Part 2; remaining findings recorded in Section 7. **Awaiting owner approval before the Home screen.** |
 | F7 | Admin shell: sidebar, top bar, logo, mobile drawer | frontend | todo | Built once in `(admin)/layout.tsx` |
 | F8 | shadcn/ui primitives installed and themed | frontend | todo | Button, Input, Select, Dialog, Sheet, Table, Tabs, Accordion, Toast, Checkbox, Switch, Textarea |
 
@@ -157,9 +157,28 @@ None yet.
 | Availability vocabulary | owner | Product schema and UI labels |
 | Maximum images per product | owner | Uploader and schema validation |
 | Turnstile at launch or hardening | owner | Enquiry security and env vars |
+| **Header search icon has no search feature** — currently links to `/collections` as a placeholder destination | owner + frontend | Confirm behaviour or specify search scope before Part 2 |
+| **Legal row copy** `© 2026 Foshan Furniture Industry Limited` — DESIGN.md §5 requires "a small legal row" but specifies no text | owner | Confirm wording; no privacy/terms page exists yet, so none is linked |
+| **Social hrefs are placeholders** (`[FACEBOOK URL HERE]`, `[INSTAGRAM URL HERE]`) and render as broken links until supplied | owner | Footer social links 404 until real URLs exist |
+| **Root `layout.tsx` mounts the public Navbar, Footer and WhatsApp button for every route** (owner-directed for Part 1) | owner + frontend | Must move to a `(public)` route group before any `/admin` screen ships, or the admin panel inherits the public chrome |
+| **Stitch Home export caps at 1408×768** (CDN ignores requests above `=w1920`) | owner | Hero image cannot reach the 1920w target; request a higher-resolution export before production |
+| Pre-existing peer warning: `eslint@10` vs `eslint-plugin-import/jsx-a11y/react` (support ≤9) | owner | Unrelated to this task; lint passes. Changing the eslint major is a shared-config change needing approval |
+| **2026-12-12 frontend-auditor H1 (HIGH): `text-taupe` (#6E665E) on the stone footer (#EAE4DB) = 4.46:1, below WCAG AA 4.5:1** — root cause is DESIGN.md §3 itself (taupe for secondary text + stone footer) | owner | **Interim fix applied 2026-12-12:** all six footer usages swapped to `text-foreground` (13.58:1). Root fix needs a token decision: darken `taupe` to ≥4.5:1 on stone (e.g. `#6D655D` = 4.53:1) in **both** `globals.css` `--taupe` and `tailwind.config.ts` `taupe` (they are separate sources — see M7). Owner to approve the token change in DESIGN.md §3 |
+| **2026-12-12 frontend-auditor H2 (HIGH): `src/app/page.tsx` is still create-next-app boilerplate** (arbitrary values, non-token colours, external Vercel links) rendering under the new shared layout | frontend | **Out of scope for Part 1** (task forbids Home sections). Replaced wholesale by the Home screen in Part 2; do not report header/footer as design-matched while this page stands |
+| **2026-12-12 frontend-auditor M3/M4 (MEDIUM): nav sits left-of-centre and "Enquire" is outlined, but DESIGN.md §5 says "centre or right nav" and a "quiet text button"** | owner | `docs/design/` is empty so no Stitch export to adjudicate against — owner to confirm before Part 2. Fixes are one-liners: `mx-auto` on the desktop `<nav>`, drop `border border-border rounded` from Enquire |
+| **2026-12-12 frontend-auditor M2 (MEDIUM): root layout wraps children in a `<div>`, so no `<main>` is guaranteed** | frontend | Deferred to Part 2: switch wrapper to `<main id="main-content">` and remove page-level `<main>` in the same change (avoid nesting) |
+| **2026-12-12 frontend-auditor M7 (MEDIUM): colour tokens defined twice** — raw hex in `tailwind.config.ts` (`taupe`, `brand-red`, `whatsapp`) vs CSS vars in `globals.css`; editing one silently does nothing for the other | owner + frontend | Mechanism change to shared token setup; needed before the H1 token fix can land in one place. `background`/`foreground` already use the correct `var(--…)` pattern |
+| **2026-12-12 frontend-auditor M8 (MEDIUM): `sharp@^0.35.6` added to shared `package.json` without a recorded justification** (AGENTS §10.5); also redundant at runtime — `next@16.5.1` already depends on it | owner | One-off WebP conversion tool for Part 1 imagery. Keep with a `docs/DECISIONS.md` note, or `pnpm remove sharp` — app does not need it at runtime |
+| **2026-12-12 frontend-auditor M9 (MEDIUM): `public/images/logo-foshan.webp` is an orphan** — referenced nowhere; DESIGN.md §2 permits only the transparent PNG mark | owner | Kept because Part 1 explicitly instructed converting logo images; owner to confirm keep or delete (the header/footer use `/brand/foshan_logo_mark_transparent.png` only) |
+| **2026-12-12 frontend-auditor M10 (MEDIUM): WhatsApp button fails WCAG 1.4.11** — white icon on #25D366 = 1.98:1, green disc on ivory = 1.82:1 (both < 3:1) | owner | Inherent to DESIGN.md §3/§5 (WhatsApp green, white glyph). Owner to accept as brand-standard or specify a 3:1 cue (e.g. hairline charcoal ring); frontend must not change it unilaterally |
+| **2026-12-12 frontend-auditor L6 (LOW): placeholder `[WHATSAPP HERE]` strips to an empty `wa.me` recipient** — button opens a share sheet, not a chat | owner | Expected until the number is supplied; store in E.164 with country code, then hide/disable the button while the value is still a bracketed placeholder |
 
 ---
 
 ## 8. Next task
 
-**F5 + F6:** create `src/config/site.ts` and the shared public header/footer, then build the Home screen (Screen 1). Do not start the Home screen until the header and footer are approved, because they must be identical on every public page.
+**Home screen (Screen 1):** the shared header, footer, WhatsApp button and `src/config/site.ts` now exist (F5 + F6, done 2026-12-12) and are staged. Build the Home screen next **once the owner approves the header and footer**, because they must be identical on every public page.
+
+Home imagery is already converted and waiting in `public/images/`: `hero-living.webp` (1408×768, the maximum the Stitch CDN serves), `tile-home/office/outdoor.webp`, and six `featured-*.webp` pieces, all WebP q82 at 900w except the hero.
+
+Before the Home screen, resolve the Section 7 open decisions raised by the 2026-12-12 frontend-auditor that affect it: the search icon destination, hero source resolution, nav position and "Enquire" button style (M3/M4), and the taupe token contrast fix (H1/M7). The Home screen must also replace the boilerplate `src/app/page.tsx` (H2) in the same change.

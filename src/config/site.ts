@@ -16,6 +16,7 @@ export const siteConfig = {
     address: "[ADDRESS HERE]",
     phone: "[PHONE HERE]",
     email: "[EMAIL HERE]",
+    whatsapp: "[WHATSAPP HERE]",
     hours: "[HOURS HERE]",
   },
   socials: {
