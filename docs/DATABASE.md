@@ -2,7 +2,28 @@
 
 Owner: backend agent (AGENTS.md Section 14). This is the schema contract for the catalogue and enquiry platform.
 
-Status: **design, not yet applied.** No `supabase/migrations/` files exist yet. The first backend task creates them; nothing in this document should be described as live until the migration log in Section 10 is updated.
+Status: **Phase 1 applied on 2026-12-11.** The migration in Section 10 created `categories`, `products`, `enquiries` and `admin_users` (with helpers, triggers, RLS policies and grants) in the remote project. The remaining sections in this document are the Phase-2 design baseline — still proposals, not yet applied. Nothing beyond Section 1a is described as live.
+
+---
+
+## 1a. Phase 1 applied state (2026-12-11)
+
+Applied migration: `1796996240_phase1_core_schema` (remote version `20261211134011`). See `docs/DECISIONS.md` for the scoping decisions.
+
+Live tables:
+
+| Table | Phase-1 columns beyond id/timestamps |
+|---|---|
+| `categories` | `name`, `slug` (unique), `description`, `image_url` |
+| `products` | `category_id` (FK restrict), `name`, `slug` (unique among non-deleted), `description`, `price numeric(14,2)` null, `image_url`, `is_featured`, `is_published`, `deleted_at` |
+| `enquiries` | `product_id` (FK set null), `name`, `email` (null), `phone`, `message`, `status` check (`new`, `contacted`, `closed`) |
+| `admin_users` | `id` → `auth.users` (cascade), `email` (unique), `role` check (`owner`, `admin`), `is_active` |
+
+Live functions/triggers: `set_updated_at()` trigger on all four tables; `security definer` stable `is_staff()` helper with pinned `search_path`.
+
+Security assessment follow-up (2026-12-11): the CRITICAL privilege-layer findings are **fixed** by migration `1796997070_phase1_security_revoke_default_grants` — platform default table privileges revoked from `anon`/`authenticated`, minimal re-grants applied (`select` categories/products; anonymous `insert` enquiries; staff `select`/`update` enquiries; staff `select` admin_users), default ACL reset for future tables created by the `postgres` role. Verified live: `TRUNCATE` and every non-design write now raise `42501` for the API roles. Remaining deferred hardening (H1/H2/M1–M4/L1–L4) is queued in `docs/TASKS.md` Section 7. Caveat: default ACLs of `supabase_admin` could not be altered from the MCP connection — every future migration must start with its own explicit `revoke all ... from anon, authenticated` for new tables.
+
+Phase-2 proposals (not yet applied): `categories.parent_id` (sub-categories), `products.subcategory_id`, `short_description`, `offer_price`, `currency_code`, `price_on_request`, `availability`, `status` enum (Phase 1 uses `is_published boolean`; a Phase-2 migration will map or add the enum), `published_at`, specification fields, `product_images`, `site_settings`, `audit_log`, storage bucket and its policies. Phase-2 migrations are new appended files; the Phase-1 migration is never edited.
 
 ---
 
@@ -316,6 +337,19 @@ Object paths: `products/<product_id>/<uuid>.<ext>`. The database stores only the
 
 ## 5. RLS summary
 
+**Phase-1 applied matrix (live, 2026-12-11):**
+
+| Table | Anonymous | Authenticated |
+|---|---|---|
+| `categories` | select (all rows) | select |
+| `products` | select published, not deleted | select published, not deleted |
+| `enquiries` | insert (`status = 'new'` enforced by `with check`) | select/update when `is_staff()` |
+| `admin_users` | none | select when `is_staff()` |
+
+No table allows any other operation yet; product/category/admin writes and the owner/admin role split land in Phase 2. Smoke-tested via the Supabase MCP (see migration log note).
+
+**Phase-2 target matrix (proposal):**
+
 | Table | Anonymous | Staff (`admin`) | Owner |
 |---|---|---|---|
 | `categories` | select | select, insert, update, delete | same |
@@ -384,6 +418,7 @@ Pagination is server-side with `limit` and an offset or cursor. The public grid 
 
 | Date | Migration | Applied | Notes |
 |---|---|---|---|
-| — | — | No | No migrations exist yet; this document is the design baseline. |
+| 2026-12-11 | `1796996240_phase1_core_schema` | Yes — Supabase MCP `apply_migration` (remote version `20261211134011`) | 4 tables, `set_updated_at()` trigger, `is_staff()` helper, RLS policies, grants. RLS smoke-tested: anon sees categories + published products only, cannot select enquiries/admin_users, anon insert with `status='closed'` rejected (42501), rollback clean. |
+| 2026-12-11 | `1796997070_phase1_security_revoke_default_grants` | Yes — Supabase MCP `apply_migration` (remote version `20261211135213`) | Security remediation C1/C2 (owner-approved after the one-time assessment): revoked platform-default table privileges from `anon`/`authenticated`, minimal re-grants, default-ACL reset for role `postgres`. Verified: `TRUNCATE` and all non-design writes → `42501` for both API roles; anon brochure reads and enquiry insert still work. `supabase_admin` default ACLs not alterable from MCP — future migrations carry their own `revoke all`. |
 
 Update this table in the same change that adds a migration. Never mark a migration applied without checking the project.

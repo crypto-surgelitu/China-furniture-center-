@@ -8,6 +8,22 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-11 — Phase 1 database scope: 4-table core subset applied
+
+**Decision:** Phase 1 of the development roadmap implements a core subset of `docs/DATABASE.md`: `categories`, `products`, `enquiries` and `admin_users` only. Four owner-approved refinements: (1) categories are fully public-readable with no `is_published` column; (2) `updated_at` + a shared `set_updated_at()` trigger on every table and soft delete (`deleted_at`) on products are included from the start; (3) `admin_users.id` references `auth.users(id)`, with a `role` check (`owner`, `admin`), an `is_active` flag and a `security definer` `is_staff()` RLS helper; (4) the remaining baseline tables and columns (`product_images`, `site_settings`, `audit_log`, category `parent_id`, `offer_price`, `price_on_request`, `availability`, `status` enum, specification fields) are deferred to Phase 2 and remain design proposals in `docs/DATABASE.md`.
+
+**Reason:** The owner's phased roadmap defines Phase 1 as schema setup for the core four tables via the Supabase MCP. Building the full seven-table baseline now would exceed that phase; deferring with explicit proposals keeps `docs/DATABASE.md` truthful about what is applied versus proposed.
+
+**Alternatives:** Implement the full seven-table baseline in one session (rejected: bigger than the Phase-1 instruction); silently diverge from the baseline without recording it (rejected: would make the docs lie).
+
+**Impact:** Migration `1796996240_phase1_core_schema` applied to the remote project via the Supabase MCP. In Phase 1, products use `is_published boolean` (the `status` enum and `published_at` arrive in Phase 2), and there are no sub-categories yet. RLS is enabled on all four tables with default deny; the public tier is read-only for categories/published products and insert-only for enquiries. Phase 2 must not edit this applied migration; it ships new timestamped migrations.
+
+**Follow-up (same day, owner-approved):** the one-time security assessment verified that Supabase's platform default table privileges left `TRUNCATE` and full write privileges with `anon`/`authenticated` (RLS does not govern `TRUNCATE`). The owner approved fixing the two CRITICALs in-session; migration `1796997070_phase1_security_revoke_default_grants` revoked the defaults, re-granted the minimal matrix, and reset the `postgres`-role default ACL for schema `public`. Verified live: all non-design writes, including `TRUNCATE`, now raise `42501`; the public paths still work. The remaining HIGH/MEDIUM/LOW findings are queued in `docs/TASKS.md` Section 7.
+
+**Status:** accepted (applied).
+
+---
+
 ## 2026-12-11 — Documentation baseline rewritten for the furniture catalogue
 
 **Decision:** `ARCHITECTURE.md`, `INTEGRATIONS.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/TASKS.md` and this file now describe the enquiry-led furniture catalogue, Supabase and Brevo. Stale references to a different business model are removed.

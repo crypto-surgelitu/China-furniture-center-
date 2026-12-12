@@ -75,8 +75,8 @@ Screen notes:
 | ID | Task | Owner | Status | Notes |
 |---|---|---|---|---|
 | B1 | Supabase project setup and staff user | backend | todo | Public sign-up off; TOTP MFA |
-| B2 | Migrations: categories, products, product_images, enquiries, admin_users, site_settings, audit_log | backend | todo | See `docs/DATABASE.md` |
-| B3 | RLS policies and SQL tests | backend | todo | Default deny; public published reads and enquiry insert |
+| B2 | Migrations: categories, products, product_images, enquiries, admin_users, site_settings, audit_log | backend | in progress | Phase 1 applied 2026-12-11: `1796996240_phase1_core_schema` (categories, products, enquiries, admin_users). Phase 2: product_images, site_settings, audit_log, richer product columns — see `docs/DATABASE.md` §1a |
+| B3 | RLS policies and SQL tests | backend | in progress | Phase-1 policies live and MCP smoke-tested (published-only reads, anon insert `status='new'` enforced, staff-only enquiry/admin reads). Security assessment 2026-12-11: C1/C2 FIXED (`1796997070_phase1_security_revoke_default_grants`), H1–L4 deferred in Section 7. pgTAP suite in `supabase/tests/` pending local Supabase CLI |
 | B4 | `product-images` bucket and storage policies | backend | todo | 8 MB; JPEG/PNG/WebP; staff writes |
 | B5 | Server clients and `src/lib/env.ts` | backend | todo | Zod validation at startup |
 | B6 | Auth guards: `requireStaff()`, `requireOwner()` | backend | todo | Used by every admin action |
@@ -143,6 +143,13 @@ None yet.
 
 | Item | Owner | Impact |
 |---|---|---|
+| **C1 (CRITICAL): platform default table grants allowed anon/non-staff `TRUNCATE` of all 4 tables** — security-risk-assessor 2026-12-11, verified live; RLS does not govern TRUNCATE | backend | **FIXED 2026-12-11** in `1796997070_phase1_security_revoke_default_grants` (owner-approved after report): `REVOKE ALL` from anon/authenticated + minimal re-grants + default-ACL reset. Verified: truncate as anon → `42501`. Formal pgTAP assertion still pending (local CLI) |
+| **C2 (CRITICAL): full INSERT/UPDATE/DELETE table privileges to anon/authenticated** — RLS was the only control | backend | **FIXED 2026-12-11** by the same migration; verified minimal privilege matrix + live `42501` denials (anon select/insert admin_users, anon update products, anon select enquiries) |
+| **H1 (HIGH): `is_staff()` security-definer function callable by anon via RPC** | backend | Next-session `revoke execute … from public, anon, authenticated` |
+| **H2 (HIGH): staff provisioning must precede first login + auth config unverifiable via MCP** | owner + backend | Owner: verify in Supabase Dashboard — public sign-up DISABLED, TOTP MFA ENFORCED. Backend: idempotent `admin_users` provisioning path + staff-only diagnostic RPC |
+| M1/M2/M3 (MEDIUM): created_at spoofing on anon insert; no DB rate limit; no length constraints | backend | Next-session: insert-policy created_at guard or column grants; trigger quota + check constraints per docs/DATABASE.md §3.4 |
+| L1/L2/L5 + force-RLS (LOW): staff row visibility; staff update limited to status; migration idempotency | backend | Phase-2 hardening with `is_owner()`, column-level grants, `create or replace` guards |
+| Phase-2 storage bucket inherits the same default-grant problem | backend | When B4 creates `product-images`, revoke anon/authenticated write grants on `storage.objects` the same way as C1 |
 | Final domain and DNS | owner | Canonical URL, email links, deployment |
 | Verified Brevo sender and reply-to | owner | Email delivery |
 | Showroom address, phone, WhatsApp, email, hours | owner | Contact, footer, Home, Settings |
