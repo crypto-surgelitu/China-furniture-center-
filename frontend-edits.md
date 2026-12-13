@@ -70,3 +70,86 @@ Staged files: `Navbar.tsx`, `Footer.tsx`, `WhatsAppButton.tsx` (+ this session a
 2. **Build the 5 Home sections** in DESIGN.md §8 order: full-bleed editorial hero (headline + "Explore the collection"), three category tiles (use `tile-*.webp`), featured pieces (max 6–8, use `featured-*.webp`), short brand statement (company profile from `siteConfig.companyProfile`), showroom and contact strip (placeholders from `siteConfig.contact`).
 3. Before/with it, resolve the TASKS §7 decisions that affect Home: search icon destination, hero source resolution (1408×768 cap), taupe token contrast root fix (H1/M7 — token change needs approval in both `globals.css` and `tailwind.config.ts`), `<main>` landmark (M2).
 4. Owner approval of the header/footer is still pending (TASKS §8) — they must be identical on every public page, so sign-off comes before the Home screen ships.
+
+---
+
+## Part 2a + QA chain — Home screen sections (appended 2026-12-14)
+
+Status: the five Home sections were committed by the owner as `4913ffb`. This QA session's fixes
+(`FeaturedPieces.tsx`, `fade-rise.tsx`) and docs are **staged, NOT committed**.
+
+### The five sections (`src/components/home/`) + `src/app/page.tsx`
+
+| File | What it renders |
+|---|---|
+| `Hero.tsx` | Full-bleed hero (`/images/hero-living.webp`, `fill` + `priority`, `sizes="100vw"`), `h1` `[HEADLINE HERE]` (`font-heading text-6xl md:text-8xl`), one "Explore the collection" link → `/collections` |
+| `CategoryTiles.tsx` | 3 tiles (`tile-home/office/outdoor.webp` at their natural 900×491 ratio) → `/collections/home\|office\|outdoor`; labels resolved from `siteConfig.navLinks` by href so they can never drift from the nav |
+| `FeaturedPieces.tsx` | 6 cards (4:5 `aspect-[4/5]` frames, hairline ivory card), `[PRODUCT NAME HERE]` / `[PRICE HERE]`, shadcn outline "Read more" (fills brand red on hover per DESIGN §5) |
+| `BrandStatement.tsx` | `siteConfig.companyProfile` verbatim (DESIGN §1a — no added tagline) |
+| `ContactStrip.tsx` | `siteConfig.contact` (address/phone/email/hours) in a `<dl>`, DESIGN §4 small uppercase labels |
+| `fade-rise.tsx` | shared Framer Motion reveal: `initial {opacity:0,y:20}` → `whileInView {opacity:1,y:0}`, 0.5s, once |
+
+`src/app/page.tsx` renders `<main>` → Hero → CategoryTiles → FeaturedPieces → BrandStatement → ContactStrip
+(auditor H2 — create-next-app boilerplate — fully gone).
+
+### Image→label mapping decision (Part-1 audit fix)
+
+The Stitch export's category labels were shifted one slot against the images. Labels were mapped to what
+each image actually shows (owner direction 2026-12-13), NOT copied from the export:
+sofa / dining-table / bed → **"Home & Living"**; office-chair / conference-table → **"Office"**;
+outdoor-chair → **"Outdoor"**. These strings are owner-directed and differ from the DESIGN §7 category
+names — recorded as an owner decision (TASKS §7, frontend-auditor #2).
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 1 HIGH / 2 MEDIUM / 6 LOW.**
+
+- **#1 (HIGH) FIXED** — taupe `text-muted-foreground` category label on the stone `bg-secondary` section
+  = 4.46:1, below AA. Fix: the featured card is now an ivory panel (`border border-border bg-background`),
+  so the label sits on ivory = 5.18:1; the hairline border moved from the image to the card (matches the
+  owner card spec "thin border-border").
+- **#3 (MEDIUM) FIXED** — reduced-motion hydration mismatch in `fade-rise.tsx`: `useReducedMotion()`
+  initialises from `matchMedia` on the client's first render (verified in framer-motion v15
+  `use-reduced-motion.mjs:36-37`), so a reduced-motion client rendered a fragment where SSR rendered a
+  `motion.div`. Fix: `MotionConfig reducedMotion="user"` — identical markup on server and client.
+  Behaviour note: reduced-motion users now get a plain 0.5s opacity fade with the y-rise disabled
+  (framer-motion's built-in handling) instead of no animation at all — owner may veto.
+- **#2 (MEDIUM) RECORDED** (owner) — the owner-directed category labels above vs DESIGN §7 naming.
+- **#4–#9 (LOW) RECORDED** (frontend, TASKS §7): `<section>` without headings (CategoryTiles,
+  BrandStatement), asset-dependent hero contrast (no scrim; DESIGN §6 forbids gradients), bare-noun alt
+  texts (real product names land in Part 2b), `CategoryTiles` label lookup can yield `undefined` if
+  `navLinks` hrefs change, mixed file naming (PascalCase owner-specified vs kebab-case `fade-rise.tsx`).
+
+**security-risk-assessor (1 run): 0 in-scope findings.** All six checks pass: no secrets/keys/tokens in
+the seven files, no server-side env in the client bundle (only `NEXT_PUBLIC_WHATSAPP_NUMBER` via
+`siteConfig`, already recorded), no `dangerouslySetInnerHTML`/`javascript:` hrefs/URL concatenation, no
+server-only imports from client code, all images local, no open redirects or PII. One **out-of-scope
+observation** (owner + backend): a live-format Brevo API key sits in the untracked, gitignored
+`.env.local` (verified never committed) — rotate it if it was ever shared; key material intentionally
+not reproduced anywhere in the repo docs (AGENTS §8 Secrets).
+
+### Verification (2026-12-14, after the fixes)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, compiled 1.9s, TypeScript 4.0s, 4/4 static pages, `BUILD_OK`)
+- `pnpm dev` → `curl http://localhost:3000` → **HTTP 200** → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Phase 3 (backend logic)
+
+From the recorded handoffs in `docs/TASKS.md` §6 (owner: backend agent):
+
+1. **Product and category contract** — published products with images, category tree, filters/sort/
+   pagination; actions `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`,
+   `toggleFeatured`, `removeProductImage`, category CRUD + reorder. Until ready: typed mocks in
+   `src/features/products/mocks.ts` / `src/features/categories/mocks.ts` with the same signatures —
+   those mocks replace the placeholder arrays in `FeaturedPieces.tsx`/`CategoryTiles.tsx` with no UI
+   changes.
+2. **Enquiry submission and Brevo** — `submitEnquiry`, `updateEnquiryStatus` + Brevo admin notification
+   and customer confirmation; unblocks Contact, Product Detail enquiry, Enquiry Confirmation and Admin
+   Enquiries. Until ready: typed mock in `src/features/enquiries/mocks.ts` (confirmation must not claim
+   an email was sent).
+3. **Settings** — `updateSiteSettings` and public read of WhatsApp/phone/email/address/hours; replaces
+   the `[X HERE]` placeholders in `src/config/site.ts` (Home contact strip, footer, Contact, Admin
+   Settings).
+4. Frontend follow-ups queued meanwhile: Part 2b wire "Read more" → `/products/[slug]` when product data
+   exists, Collections screen (TASKS §2 #2), and the recorded LOW cleanups in TASKS §7.

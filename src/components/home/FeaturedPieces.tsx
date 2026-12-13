@@ -6,9 +6,11 @@ import { FadeRise } from "@/components/home/fade-rise";
 /**
  * Home featured pieces — DESIGN.md §8 ("featured pieces", max 6–8) and §5
  * (product card: 4:5 image with a thin hairline, small uppercase category
- * label, serif name, price, "Read more" outline button). All values are the
- * DESIGN.md §11 bracketed placeholders until real catalogue data lands in
- * Part 2b.
+ * label, serif name, price, "Read more" outline button). The card is an ivory
+ * panel with a hairline border (owner card spec) so the taupe category label
+ * meets WCAG AA (5.18:1 on ivory; taupe on the stone section is 4.46:1 —
+ * frontend-auditor 2026-12-14). All values are the DESIGN.md §11 bracketed
+ * placeholders until real catalogue data lands in Part 2b.
  *
  * Category labels are mapped to what each image actually shows — the Part-1
  * audit found the Stitch export's labels shifted one slot against the images
@@ -58,8 +60,8 @@ export function FeaturedPieces() {
           <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {featuredPieces.map((piece) => (
               <li key={piece.image}>
-                <article className="flex h-full flex-col">
-                  <div className="group aspect-[4/5] overflow-hidden border border-border bg-background">
+                <article className="flex h-full flex-col border border-border bg-background">
+                  <div className="group aspect-[4/5] overflow-hidden">
                     <Image
                       src={piece.image}
                       alt={piece.alt}
@@ -68,7 +70,7 @@ export function FeaturedPieces() {
                       className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
                     />
                   </div>
-                  <div className="mt-4 flex flex-1 flex-col items-start gap-2">
+                  <div className="flex flex-1 flex-col items-start gap-2 p-6">
                     <p className="text-xs font-medium uppercase tracking-label text-muted-foreground">
                       {piece.category}
                     </p>
