@@ -2,8 +2,8 @@
 
 Shared board (AGENTS.md Section 11). One task at a time. Each task has an owner (`frontend` or `backend`), a status (`todo`, `in progress`, `blocked`, `done`) and a note.
 
-**Last updated:** 2026-12-12 (Stitch re-alignment of Navbar/Footer/WhatsAppButton)
-**Current milestone:** foundation complete; shared public layout built, audited, committed (round 1) and re-aligned to the Stitch export (revision staged); Home screen not started.
+**Last updated:** 2026-12-14 (Home screen Part 2a: five sections built and staged)
+**Current milestone:** foundation complete; shared public layout committed; Home screen Part 2a (hero, category tiles, featured pieces, brand statement, contact strip) built, verified (`tsc`/`build`/`dev` all pass) and staged — not committed.
 
 ---
 
@@ -28,7 +28,7 @@ Build in this order. One screen per task; wait for the owner's `next` after each
 
 | # | Screen | Route | Owner | Depends on | Status |
 |---|---|---|---|---|---|
-| 1 | Home | `/` | frontend | F5, F6, product mocks | todo |
+| 1 | Home | `/` | frontend | F5, F6, product mocks | in progress |
 | 2 | Collections | `/collections` | frontend | F5, F6, category/product mocks | todo |
 | 3 | Product Detail | `/products/[slug]` | frontend | F5, F6, product mocks | todo |
 | 4 | About | `/about` | frontend | F5, F6 | todo |
@@ -37,7 +37,7 @@ Build in this order. One screen per task; wait for the owner's `next` after each
 
 Screen notes:
 
-- **Home:** editorial hero, three category tiles, featured pieces (6–8), brand statement, showroom/contact strip. No carousel, no promo strip.
+- **Home:** editorial hero, three category tiles, featured pieces (6–8), brand statement, showroom/contact strip. No carousel, no promo strip. **Part 2a (2026-12-14):** all five sections built in `src/components/home/` (`Hero`, `CategoryTiles`, `FeaturedPieces`, `BrandStatement`, `ContactStrip` + shared `fade-rise.tsx`) and assembled in `src/app/page.tsx` (boilerplate replaced); staged only, verified with `tsc --noEmit` (exit 0), `pnpm build` (BUILD_OK) and `pnpm dev` → HTTP 200. Part 2b pending: wire "Read more" to `/products/[slug]` once catalogue data exists.
 - **Collections:** title, category and sub-category filters, sort, 3/2/1–2 column grid, pagination or "Load more", empty state.
 - **Product Detail:** gallery with thumbnails, name/category/price/offer, availability, primary "Enquire on WhatsApp", secondary enquiry form link, description, specifications, related pieces.
 - **About:** company profile from DESIGN.md Section 1a, craftsmanship, values, imagery. No invented awards or statistics.
@@ -164,7 +164,7 @@ None yet.
 | **Stitch Home export caps at 1408×768** (CDN ignores requests above `=w1920`) | owner | Hero image cannot reach the 1920w target; request a higher-resolution export before production |
 | Pre-existing peer warning: `eslint@10` vs `eslint-plugin-import/jsx-a11y/react` (support ≤9) | owner | Unrelated to this task; lint passes. Changing the eslint major is a shared-config change needing approval |
 | **2026-12-12 frontend-auditor H1 (HIGH): `text-taupe` (#6E665E) on the stone footer (#EAE4DB) = 4.46:1, below WCAG AA 4.5:1** — root cause is DESIGN.md §3 itself (taupe for secondary text + stone footer) | owner | **Interim fix applied 2026-12-12:** all six footer usages swapped to `text-foreground` (13.58:1). Root fix needs a token decision: darken `taupe` to ≥4.5:1 on stone (e.g. `#6D655D` = 4.53:1) in **both** `globals.css` `--taupe` and `tailwind.config.ts` `taupe` (they are separate sources — see M7). Owner to approve the token change in DESIGN.md §3 |
-| **2026-12-12 frontend-auditor H2 (HIGH): `src/app/page.tsx` is still create-next-app boilerplate** (arbitrary values, non-token colours, external Vercel links) rendering under the new shared layout | frontend | **Out of scope for Part 1** (task forbids Home sections). Replaced wholesale by the Home screen in Part 2; do not report header/footer as design-matched while this page stands |
+| **2026-12-12 frontend-auditor H2 (HIGH): `src/app/page.tsx` is still create-next-app boilerplate** (arbitrary values, non-token colours, external Vercel links) rendering under the new shared layout | frontend | **RESOLVED 2026-12-14 (Part 2a):** boilerplate replaced wholesale by the Home screen (hero, category tiles, featured pieces, brand statement, contact strip in `src/components/home/`); staged and verified (`tsc`/`build`/`dev`→200) |
 | **2026-12-12 frontend-auditor M3/M4 (MEDIUM): nav sits left-of-centre and "Enquire" is outlined, but DESIGN.md §5 says "centre or right nav" and a "quiet text button"** | owner | **RESOLVED 2026-12-12 by owner direction to match the Stitch export:** nav now centres via `justify-between` (logo \| nav \| actions), Enquire is a plain text link with no border. Visual sign-off still belongs to the owner (docs/design/ contains no exports) |
 | **2026-12-12 owner direction: match the Stitch export exactly** — nav is now Home, Furniture (hover dropdown: All/Home/Office/Outdoor), About, Contact at `md`+; mobile drawer is Home, Furniture, About, Contact in-flow inside the header; footer is 4 columns (profile, Categories, Company, Contact) + legal bar (©, Privacy, Terms, social icons right). This supersedes the flat 6-link nav in DESIGN.md §5 for the header only | owner | Confirmed against DESIGN.md §3/§4/§10 — all values still map to tokens. If the owner prefers the DESIGN.md §5 flat nav, revert to the round-1 Navbar (commit `79bc15c`) |
 | **LinkedIn social icon omitted from the footer legal bar** — Stitch shows Instagram/Facebook/LinkedIn, but `siteConfig.socials` has only `facebook` and `instagram` | owner | Add `socials.linkedin = "[LINKEDIN URL HERE]"` to `src/config/site.ts` (shared config, needs approval) and the icon will render; the export's Lucide-geometry SVG is ready |
