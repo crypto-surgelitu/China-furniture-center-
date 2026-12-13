@@ -16,7 +16,11 @@ export const siteConfig = {
     address: "[ADDRESS HERE]",
     phone: "[PHONE HERE]",
     email: "[EMAIL HERE]",
-    whatsapp: "[WHATSAPP HERE]",
+    // Owner sets NEXT_PUBLIC_WHATSAPP_NUMBER (digits only, E.164) before launch.
+    // Falls back to the DESIGN.md §11 placeholder so the build never breaks
+    // while the number is still pending; WhatsAppButton strips non-digits, so
+    // the placeholder yields a valid wa.me share link rather than a broken href.
+    whatsapp: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "[WHATSAPP HERE]",
     hours: "[HOURS HERE]",
   },
   socials: {

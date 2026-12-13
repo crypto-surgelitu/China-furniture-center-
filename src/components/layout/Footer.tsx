@@ -1,108 +1,143 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Clock, Mail, MapPin, Phone } from "lucide-react";
 
 import { siteConfig } from "@/config/site";
 
-/** Top-level categories only — derived from the shared nav config, never hard-coded. */
-const categories = siteConfig.navLinks.filter((link) => link.href.startsWith("/collections"));
-
-const currentYear = new Date().getFullYear();
-
 /**
- * Shared public footer — DESIGN.md §5 and §5a: warm stone background, logo
- * top-left, contact details, categories, hours, social links, small legal row.
- * The floating WhatsApp button clears this footer through its bottom padding.
+ * Shared public footer — DESIGN.md §5 and §5a. Four-column structure, link
+ * placement and hover states match the approved Stitch Home export (screen
+ * 0ee4ba0ff813468aa291b1e3d02ebdaa). Taupe on stone fails WCAG AA (4.46:1),
+ * so text uses text-foreground pending the token decision in docs/TASKS.md §7.
+ * The legal row keeps 80px bottom padding so the floating WhatsApp button
+ * never covers the social links (DESIGN.md §5).
  */
+
+// "All Furniture" comes from the Stitch export; its route is screen 2 in docs/TASKS.md §2.
+const categoryLinks = [
+  { label: "All Furniture", href: "/collections" },
+  ...siteConfig.navLinks.filter((link) => link.href.startsWith("/collections")),
+];
+const companyLinks = siteConfig.navLinks.filter(
+  (link) => !link.href.startsWith("/collections"),
+);
+
+const columnHeading = "text-xs font-medium uppercase tracking-label text-foreground";
+
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-secondary text-foreground">
-      <div className="mx-auto max-w-content px-4 pt-16 pb-24 md:px-6 md:pt-24 md:pb-12">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2 lg:col-span-1">
-            <Link href="/" className="inline-block">
-              <Image
-                src="/brand/foshan_logo_mark_transparent.png"
-                alt="Foshan Furniture Industry Limited"
-                width={492}
-                height={491}
-                className="h-10 w-auto object-contain lg:h-12"
-              />
-            </Link>
-            <p className="mt-4 max-w-prose text-sm leading-relaxed text-foreground">
-              {siteConfig.companyProfile}
-            </p>
-          </div>
-
-          <div>
-            <h2 className="text-xs font-medium uppercase tracking-label text-foreground">Contact</h2>
-            <ul className="mt-4 space-y-3 text-sm">
-              <li className="flex gap-3">
-                <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-                <span>{siteConfig.contact.address}</span>
-              </li>
-              <li className="flex gap-3">
-                <Phone aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-                <span>{siteConfig.contact.phone}</span>
-              </li>
-              <li className="flex gap-3">
-                <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-                <span>{siteConfig.contact.email}</span>
-              </li>
-            </ul>
-          </div>
-
-          <nav aria-label="Categories">
-            <h2 className="text-xs font-medium uppercase tracking-label text-foreground">Categories</h2>
-            <ul className="mt-4 space-y-3 text-sm">
-              {categories.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="transition-colors hover:text-brand-red"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div>
-            <h2 className="text-xs font-medium uppercase tracking-label text-foreground">
-              Opening hours
-            </h2>
-            <p className="mt-4 flex gap-3 text-sm">
-              <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-              <span>{siteConfig.contact.hours}</span>
-            </p>
-
-            <h2 className="mt-8 text-xs font-medium uppercase tracking-label text-foreground">Social</h2>
-            <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
-              <li>
-                <a
-                  href={siteConfig.socials.facebook}
-                  className="transition-colors hover:text-brand-red"
-                >
-                  Facebook
-                </a>
-              </li>
-              <li>
-                <a
-                  href={siteConfig.socials.instagram}
-                  className="transition-colors hover:text-brand-red"
-                >
-                  Instagram
-                </a>
-              </li>
-            </ul>
-          </div>
+    <footer className="w-full border-t border-border bg-secondary text-foreground">
+      <div className="mx-auto grid max-w-content grid-cols-1 gap-8 px-6 py-12 md:grid-cols-4">
+        <div className="space-y-4">
+          <Link href="/" className="inline-block">
+            <Image
+              src="/brand/foshan_logo_mark_transparent.png"
+              alt="Foshan Furniture Industry Limited"
+              width={492}
+              height={491}
+              className="h-12 w-auto object-contain"
+            />
+          </Link>
+          <p className="text-sm leading-5">{siteConfig.companyProfile}</p>
         </div>
 
-        <div className="mt-12 border-t border-border pt-6 text-xs text-foreground">
-          <p>
-            © {currentYear} {siteConfig.name}
-          </p>
+        <div className="space-y-3">
+          <h2 className={columnHeading}>Categories</h2>
+          <ul className="space-y-2 text-sm">
+            {categoryLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="transition-colors duration-200 hover:text-brand-red"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-3">
+          <h2 className={columnHeading}>Company</h2>
+          <ul className="space-y-2 text-sm">
+            {companyLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="transition-colors duration-200 hover:text-brand-red"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-3">
+          <h2 className={columnHeading}>Contact</h2>
+          <address className="space-y-2 text-sm not-italic">
+            <p>{siteConfig.contact.address}</p>
+            <p>{siteConfig.contact.phone}</p>
+            <p>{siteConfig.contact.email}</p>
+            <p>{siteConfig.contact.hours}</p>
+          </address>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-20">
+        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+          <div className="flex flex-wrap items-center gap-6 text-sm">
+            <p>&copy; {siteConfig.name}</p>
+            <a href="#privacy" className="transition-colors duration-200 hover:text-brand-red">
+              Privacy
+            </a>
+            <a href="#terms" className="transition-colors duration-200 hover:text-brand-red">
+              Terms
+            </a>
+          </div>
+          <div className="flex items-center gap-5">
+            <a
+              href={siteConfig.socials.instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram"
+              className="transition-colors duration-200 hover:text-brand-red"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-5"
+              >
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+              </svg>
+            </a>
+            <a
+              href={siteConfig.socials.facebook}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Facebook"
+              className="transition-colors duration-200 hover:text-brand-red"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-5"
+              >
+                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
     </footer>

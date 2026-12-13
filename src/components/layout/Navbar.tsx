@@ -3,21 +3,53 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { cn } from "cn";
+import { ChevronDown, Menu, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { siteConfig } from "@/config/site";
+import { cn } from "@/lib/utils";
 
 /**
- * Shared public header — DESIGN.md §5 and §5a.
- * Desktop: 80px, shrinking to 72px on scroll (both leave ≥¼ logo diameter clear).
- * Mobile (below lg): 64px, logo left and menu icon right per DESIGN.md §10.
+ * Shared public header — DESIGN.md §5 and §5a, structure, link placement and
+ * hover states matched to the approved Stitch Home export (screen
+ * 0ee4ba0ff813468aa291b1e3d02ebdaa). label-md typography = Inter 12px/16px,
+ * 0.12em tracking, weight 500 (DESIGN.md §4 → text-xs + tracking-label).
+ * Bar is 64px mobile / 80px desktop, shrinking to 72px on scroll (both keep
+ * at least a quarter of the logo diameter clear, DESIGN.md §2).
  */
+
+// site.ts lists Home first, then the three category links, then About and Contact.
+const companyLinks = siteConfig.navLinks.filter(
+  (link) => !link.href.startsWith("/collections"),
+);
+const categoryLinks = siteConfig.navLinks.filter((link) =>
+  link.href.startsWith("/collections"),
+);
+
+// "All Furniture" (the unfiltered catalogue) comes from the Stitch export;
+// its route is screen 2 in docs/TASKS.md §2.
+const furnitureLinks = [
+  { label: "All Furniture", href: "/collections" },
+  ...categoryLinks,
+];
+
+// Derived by href rather than array position so a navLinks reorder cannot
+// silently mislabel the header (frontend-auditor round 2, L2).
+const homeLink = companyLinks.find((link) => link.href === "/");
+const trailingCompanyLinks = companyLinks.filter((link) => link.href !== "/");
+const drawerLinks = [
+  ...(homeLink ? [homeLink] : []),
+  { label: "Furniture", href: "/collections" },
+  ...trailingCompanyLinks,
+];
+
 export function Navbar() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [furnitureOpen, setFurnitureOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const furnitureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 8);
@@ -29,23 +61,35 @@ export function Navbar() {
   useEffect(() => {
     if (!menuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        // Restore focus to the toggle so keyboard users do not land on <body>.
+        menuButtonRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [menuOpen]);
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
+
+  const navLinkClasses = (active: boolean) =>
+    cn(
+      "relative py-2 text-xs font-medium leading-4 tracking-label transition-colors duration-200 hover:text-brand-red",
+      active ? "text-brand-red" : "text-foreground",
+    );
 
   return (
-    <header
-      className={cn(
-        "sticky top-0 z-50 border-b border-border bg-background transition-all duration-300 motion-reduce:transition-none",
-        scrolled ? "h-16 lg:h-18" : "h-16 lg:h-20",
-      )}
-    >
-      <div className="mx-auto flex h-full max-w-content items-center gap-4 px-4 md:px-6">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background">
+      <div
+        className={cn(
+          "flex h-16 items-center justify-between px-6 transition-all duration-200 motion-reduce:transition-none md:h-20",
+          scrolled && "md:h-18",
+        )}
+      >
         <Link href="/" onClick={() => setMenuOpen(false)} className="flex-none p-1">
           <Image
             src="/brand/foshan_logo_mark_transparent.png"
@@ -57,107 +101,150 @@ export function Navbar() {
           />
         </Link>
 
-        <nav aria-label="Primary navigation" className="hidden lg:flex lg:items-center lg:gap-6">
-          {siteConfig.navLinks.map((link) => {
-            const active = isActive(link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative px-1 py-3 text-sm font-medium transition-colors hover:text-brand-red",
-                  active ? "text-brand-red" : "text-foreground",
-                )}
-              >
-                {link.label}
-                {active ? (
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-px bg-brand-red" />
-                ) : null}
-              </Link>
-            );
-          })}
+        <nav aria-label="Primary navigation" className="hidden items-center gap-8 md:flex">
+          {homeLink ? (
+            <Link
+              href={homeLink.href}
+              aria-current={isActive(homeLink.href) ? "page" : undefined}
+              className={navLinkClasses(isActive(homeLink.href))}
+            >
+              {homeLink.label}
+              {isActive(homeLink.href) ? (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-0.5 bg-brand-red" />
+              ) : null}
+            </Link>
+          ) : null}
+
+          <div
+            ref={furnitureRef}
+            className="group relative"
+            onMouseEnter={() => setFurnitureOpen(true)}
+            onMouseLeave={() => {
+              // Keep the panel open while keyboard focus is still inside it.
+              if (!furnitureRef.current?.contains(document.activeElement)) {
+                setFurnitureOpen(false);
+              }
+            }}
+            onFocus={() => setFurnitureOpen(true)}
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+                setFurnitureOpen(false);
+              }
+            }}
+          >
+            <Link
+              href="/collections"
+              aria-expanded={furnitureOpen}
+              aria-controls="furniture-menu"
+              aria-current={pathname === "/collections" ? "page" : undefined}
+              className={cn(
+                navLinkClasses(isActive("/collections")),
+                "inline-flex items-center gap-1",
+              )}
+            >
+              Furniture
+              <ChevronDown aria-hidden="true" className="size-4" strokeWidth={1.5} />
+              {isActive("/collections") ? (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-0.5 bg-brand-red" />
+              ) : null}
+            </Link>
+            <div
+              id="furniture-menu"
+              className="absolute top-full left-0 z-50 hidden w-48 border border-border bg-background py-2 group-focus-within:block group-hover:block"
+            >
+              <ul>
+                {furnitureLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      aria-current={isActive(link.href) ? "page" : undefined}
+                      className={cn(
+                        "block px-4 py-2 text-sm leading-5 transition-colors duration-200 hover:text-brand-red",
+                        isActive(link.href) ? "text-brand-red" : "text-foreground",
+                      )}
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {trailingCompanyLinks.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? "page" : undefined}
+              className={navLinkClasses(isActive(link.href))}
+            >
+              {link.label}
+            </Link>
+          ))}
         </nav>
 
-        <div className="ml-auto hidden items-center gap-2 lg:flex">
+        <div className="flex items-center gap-5">
           <Link
             href="/collections"
             aria-label="Browse the collection"
-            className="flex size-11 items-center justify-center text-foreground transition-colors hover:text-brand-red"
+            className="flex min-h-11 min-w-11 items-center justify-center text-foreground transition-colors duration-200 hover:text-brand-red"
           >
             <Search aria-hidden="true" className="size-5" strokeWidth={1.5} />
           </Link>
           <Link
             href="/contact"
-            className="flex min-h-11 items-center rounded border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-brand-red hover:text-brand-red"
+            className="hidden min-h-11 items-center text-xs font-medium leading-4 tracking-label text-foreground transition-colors duration-200 hover:text-brand-red sm:inline-flex"
           >
             Enquire
           </Link>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="flex size-11 items-center justify-center text-foreground transition-colors duration-200 hover:text-brand-red md:hidden"
+          >
+            {menuOpen ? (
+              <X aria-hidden="true" className="size-6" strokeWidth={1.5} />
+            ) : (
+              <Menu aria-hidden="true" className="size-6" strokeWidth={1.5} />
+            )}
+          </button>
         </div>
-
-        <button
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls="mobile-menu"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          onClick={() => setMenuOpen((open) => !open)}
-          className="ml-auto flex size-11 items-center justify-center text-foreground transition-colors hover:text-brand-red lg:hidden"
-        >
-          {menuOpen ? (
-            <X aria-hidden="true" className="size-6" strokeWidth={1.5} />
-          ) : (
-            <Menu aria-hidden="true" className="size-6" strokeWidth={1.5} />
-          )}
-        </button>
       </div>
 
-      <div
+      <nav
         id="mobile-menu"
+        aria-label="Mobile navigation"
         className={cn(
-          "absolute inset-x-0 top-full border-b border-border bg-background lg:hidden",
+          "border-t border-border bg-background px-6 py-4 md:hidden",
           menuOpen ? "block" : "hidden",
         )}
       >
-        <nav aria-label="Mobile navigation" className="mx-auto max-w-content px-4 py-2 md:px-6">
-          <ul className="flex flex-col">
-            {siteConfig.navLinks.map((link) => {
-              const active = isActive(link.href);
-              return (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMenuOpen(false)}
-                    className={cn(
-                      "flex min-h-11 items-center border-b border-border text-base font-medium transition-colors hover:text-brand-red",
-                      active ? "text-brand-red" : "text-foreground",
-                    )}
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex items-center gap-3 py-4">
-            <Link
-              href="/collections"
-              aria-label="Browse the collection"
-              onClick={() => setMenuOpen(false)}
-              className="flex size-11 items-center justify-center text-foreground transition-colors hover:text-brand-red"
-            >
-              <Search aria-hidden="true" className="size-5" strokeWidth={1.5} />
-            </Link>
-            <Link
-              href="/contact"
-              onClick={() => setMenuOpen(false)}
-              className="flex min-h-11 flex-1 items-center justify-center rounded border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-brand-red hover:text-brand-red"
-            >
-              Enquire
-            </Link>
-          </div>
-        </nav>
-      </div>
+        <ul className="space-y-3">
+          {drawerLinks.map((link) => {
+            const active = isActive(link.href);
+            return (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMenuOpen(false)}
+                  className={cn(
+                    "flex min-h-11 items-center text-xs font-medium leading-4 tracking-label transition-colors duration-200 hover:text-brand-red",
+                    active ? "text-brand-red" : "text-foreground",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </header>
   );
 }
