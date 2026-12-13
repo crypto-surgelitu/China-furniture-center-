@@ -153,3 +153,111 @@ From the recorded handoffs in `docs/TASKS.md` §6 (owner: backend agent):
    Settings).
 4. Frontend follow-ups queued meanwhile: Part 2b wire "Read more" → `/products/[slug]` when product data
    exists, Collections screen (TASKS §2 #2), and the recorded LOW cleanups in TASKS §7.
+
+---
+
+## Part 2b + QA chain — Collections ("Furniture") screen (appended 2026-12-14)
+
+Status: the Collections screen is built and QA'd; the QA fixes + docs are **staged, NOT committed**.
+(At QA start the whole Collections set was staged-but-uncommitted in git despite being described as
+committed — nothing was blocked either way.)
+
+### The screen (`src/components/collections/` + `src/app/collections/page.tsx`)
+
+Built from Stitch project `5487036220347946674`, screen `7e246978163c4f049fb39e93eddc6705`
+("Furniture Catalogue"), rendered at `/collections` inside `<main>` in the owner-specified order:
+
+| Component | What it renders |
+|---|---|
+| `CollectionsHero.tsx` | Text-only ivory band ("Catalogue" eyebrow, "Furniture" `font-heading text-5xl md:text-6xl`, export subtext). **No banner image exists on this screen** (13 hosted URLs = 12 products + the logo) — owner decision 2026-12-14 to build the band per the export |
+| `CollectionsToolbar.tsx` | Category tabs (All / Home Furniture / Office Furniture / Outdoor & More; active = `text-primary`/`border-primary`), `[XX] pieces` count, "Sort:" + shadcn `Select` (Featured default; Price L-H / Price H-L / Newest) |
+| `SubCategoryChips.tsx` | Pills: All items, Living room, Bedroom, Executive, Dining, Balcony (owner's exact list); active = `bg-foreground text-background` |
+| `ProductGrid.tsx` | `grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6`; 12 cards (4:5 frames, hairline ivory panels, category label, `[PRODUCT NAME HERE]`, `[PRICE HERE]`, "Read more" outline button) |
+| `LoadMoreButton.tsx` | Centred shadcn outline "Load more" (continues the grid's stone band) |
+
+`page.tsx` adds per-page `metadata` from the export's own `<title>`/subtext. Supporting additions:
+`src/components/ui/select.tsx` (shadcn "base-nova" primitive generated via `pnpm exec shadcn add
+select`, no new dependencies) and `--popover`/`--popover-foreground` tokens in `globals.css`
+(the primitive's `bg-popover` was undefined in our theme).
+
+### The 12 WebP files (`public/images/`)
+
+Downloaded via `curl -L` from the screen's hosted URLs into `public/.raw/`, converted with sharp to
+WebP q82 at 900w (the `=w1920` CDN variant is the largest the Stitch CDN serves — 1408×768 — and the
+plain URL serves only 512×279, so the size suffix matters). All 12 were NEW (zero URL overlap with
+the 11 existing images; the 13th hosted URL is the logo, deliberately not downloaded — DESIGN §2).
+`public/.raw/` and the temp scripts were deleted afterwards.
+
+`furniture-product-01.webp` … `furniture-product-12.webp` (900×491, two at 900×502):
+
+### Image→label mapping (from the export — NOT shifted this time)
+
+| File | Shows | Category label | Offer |
+|---|---|---|---|
+| 01 | linen three-seater sofa | Home Furniture | ✓ (old price) |
+| 02 | smoked-oak executive desk | Office Furniture | — |
+| 03 | teak outdoor lounge chair | Outdoor & More | — |
+| 04 | boucle accent armchair | Home Furniture | — |
+| 05 | leather executive chair | Office Furniture | ✓ (old price) |
+| 06 | travertine/walnut dining table | Home Furniture | — |
+| 07 | rattan outdoor bistro set | Outdoor & More | ✓ (old price) |
+| 08 | walnut conference table | Office Furniture | — |
+| 09 | fluted travertine coffee table | Home Furniture | — |
+| 10 | charcoal sun lounger | Outdoor & More | — |
+| 11 | walnut/cane credenza | Home Furniture | — |
+| 12 | steel/oak bookcase | Office Furniture | — |
+
+Offer badges + `[OLD PRICE HERE]` on exactly the three cards the export marks on offer (DESIGN §5
+refined "Offer" text label, never a red block). Alt text = the export's descriptive prose.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 1 HIGH / 3 MEDIUM / 4 LOW.**
+
+- **HIGH FIXED** — category tab tap targets ≈26px < 44px (WCAG 2.5.8): tabs are now `min-h-11 flex
+  items-end pb-2` (underline stays tight under the label via `items-end`).
+- **MEDIUM #2/#3 FIXED** (same pass, the owner's fix criteria name focus states) — tabs and chips had
+  no `focus-visible` styling; both now use the tokenised shadcn ring (`focus-visible:ring-3
+  ring-ring/50`).
+- **LOW FIXED** — `page.tsx` doc comment cited `siteConfig.navLinks` for the "All Furniture" label
+  (that label lives in `components/layout/`); comment corrected (AGENTS §2.6).
+- **MEDIUM RECORDED** (§7) — Sort popup focus cursor nearly invisible (`SelectItem` focus = stone on
+  ivory ≈1.16:1, `ui/select.tsx:119`); deferred theming of the generated primitive.
+- **LOW RECORDED** (§7) — `aspect-[4/5]` bracket syntax nit; `aria-label="Sort"` excludes the selected
+  value from the accessible name; unheaded `<section>` landmarks (same deferred bucket as Home #4/#5).
+- **DEFERRED Phase 3 wiring (recorded in §7 under the owner's PLACEHOLDER GUARD):** "Read more" must
+  become an anchor to `/products/[slug]` when data lands (also Home Part 2b); tabs/chips/labels must
+  become data-driven with ONE category naming system; loading/empty/error states; re-check `sizes` if
+  the grid spec changes; `aria-pressed` semantics if the controls become navigational.
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH** (3 LOW completeness notes on accepted
+placeholders, 2 INFO carry-forwards). All six checks negative: no secrets/keys anywhere in scope, the
+only `process.env` reference in `src/` is `NEXT_PUBLIC_WHATSAPP_NUMBER` (intentionally public), no
+`dangerouslySetInnerHTML`/`javascript:` URLs, no server-only imports in client code, all 12 images
+local (`next.config.ts` has no `remotePatterns`), no PII/open redirects. Carry-forwards recorded in
+§7: security headers in `next.config.ts` (AGENTS §13 "after approval") and `src/lib/env.ts` not yet
+created (must keep `BREVO_API_KEY`/service-role server-only when it is).
+
+### Verification (2026-12-14, after the QA fixes)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, `/collections` prerendered static, `BUILD_OK`)
+- `pnpm dev` → `curl http://localhost:3000/collections` → **HTTP 200** → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Phase 3 (backend logic)
+
+From docs/TASKS.md §6 (owner: backend agent) — same three contracts as the Home screen:
+
+1. **Product and category contract** — published products with images, category tree, filters
+   (category, sub-category, search, price, availability), sort (newest, price low/high), pagination;
+   actions `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`,
+   `toggleFeatured`, `removeProductImage`, category CRUD + reorder. Until ready: typed mocks in
+   `src/features/products/mocks.ts` / `src/features/categories/mocks.ts` with the same signatures —
+   they replace the static `pieces` array in `ProductGrid.tsx` and wire the tabs/chips/Sort/Load more
+   (the §7 "Phase 3 wiring gaps" row lists exactly what must change).
+2. **Enquiry submission and Brevo** — `submitEnquiry`, `updateEnquiryStatus` + Brevo notifications;
+   unblocks Contact, Product Detail enquiry, Enquiry Confirmation, Admin Enquiries.
+3. **Settings** — `updateSiteSettings` + public read of WhatsApp/phone/email/address/hours; replaces
+   the `[X HERE]` placeholders in `src/config/site.ts`.
+4. Hardening carry-forwards: security headers in `next.config.ts` (needs owner approval), and
+   `src/lib/env.ts` as the single validated env reader (keep service-role/Brevo keys server-only).
