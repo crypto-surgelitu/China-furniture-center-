@@ -3,7 +3,7 @@
 > Read this file first, then `docs/TASKS.md` (§7 = open decisions, §8 = next task).
 > Owner of these files: **frontend agent**. Nothing here is committed unless `git status` says so.
 
-**Last updated:** 2026-12-12 (WhatsApp env-var wiring + Stitch re-alignment staging session)
+**Last updated:** 2026-12-14 (Product Detail QA chain — Part 2f appended)
 
 ---
 
@@ -574,3 +574,137 @@ the `[WHATSAPP HERE]` fallback, and the `.env.local` Brevo key (owner item).
 3. Phase 3 wiring: `submitEnquiry`/Brevo (with the recorded no-`action`/`method` guard), product
    links for every "Read more", catalogue-driven card data replacing the placeholders, settings-
    driven contact values, `site.ts` env read via `src/lib/env.ts`.
+
+---
+
+## Part 2f + QA chain — Product Detail screen (appended 2026-12-14)
+
+Status: the screen + the owner-approved `layout.tsx` Suspense fix were committed by the owner; this
+QA session's one code fix (gallery ARIA) + docs are **staged, NOT committed**.
+
+### The screen (`src/components/product/` + `src/app/products/[slug]/page.tsx`)
+
+Built from Stitch project `5487036220347946674`, screen `f2f1022b58004413b1ab39a68cff7c50`
+("Product Detail", 2560×6104), the last public screen (TASKS §2 #3), inside `<main>` with Navbar/
+Footer/WhatsApp button from the root layout (DESIGN §5a):
+
+| Component | What it renders |
+|---|---|
+| `ProductGallery.tsx` (client) | 4:3 main image (`relative` + `next/image` fill, priority, hero = index 0), circular prev/next arrows (40px circle inside a 44px hit area, `tabindex=0`, aria-labelled, modulo-6 wraparound over all 6 images), 5-thumb strip `grid-cols-3` mobile / `lg:grid-cols-5` (active = `border-primary` 2px, inactive = `opacity-60 hover:opacity-100`), touch swipe (DESIGN §10), no zoom; all 6 export `data-alt` texts verbatim on the cycling main image |
+| `ProductInfo.tsx` | Export breadcrumb `Home / [CATEGORY HERE] / [SUB-CATEGORY HERE]`; 7/5 split with `lg:sticky lg:top-28` summary: category label, `h1`, price + struck old price, availability dot, **CTA pair** — "Enquire on WhatsApp" (wa.me digit-strip byte-identical to `WhatsAppButton.tsx`, pre-fill verbatim "Hi, I'm interested in [PRODUCT NAME HERE] and would like more details.") + "Send an enquiry" → `/contact#enquiry-form` (anchor exists at `EnquiryForm.tsx:59` — the earlier dead-anchor record is RESOLVED), both `min-h-11` + focus rings; delivery box (Lucide `Truck`) |
+| `ProductDetails.tsx` | Warm-stone band (`bg-secondary`) — "Craftsmanship & Details" `<section>`/`<h2>`/`<p>` (export's two description paragraphs), 5-row Specifications as `<dl>/<dt>/<dd>` with hairline dividers (`[VALUE HERE]`), 2 lifestyle photos in a 4:3 `md:grid-cols-2` row with export alts. **No tabs, no "Care Instructions"** — owner Q&A renamed the template's `ProductTabs.tsx` |
+| `RelatedProducts.tsx` | "You may also like" `<h2>` + 4 cards on the SHARED `ProductCard` (`titleAs="h3"`, category "Home Furniture", export alts) + "View all" → `/collections` |
+
+`page.tsx` adds the export `<title>` "FOSHAN — Product Detail" + the export's first description
+paragraph as the meta description, `generateStaticParams` (owner verify slug `sofa-test`) and
+`instant = false` (see the build-blocker record below). The `[slug]` param is deliberately
+unconsumed — Phase 3 validates it via the backend `schemas.ts` contract; product JSON-LD is
+deferred to the SEO pass.
+
+### The 12 WebP files (`public/images/`)
+
+Downloaded via `curl -L` from the export's hosted URLs into `public/.raw/`, converted with sharp,
+then `public/.raw/` + the convert script deleted:
+
+| Files | Spec |
+|---|---|
+| `product-sofa-hero.webp` | 768×1376 native (the source is PORTRAIT; the 1920w target is N/A — the export itself crops it `object-cover` in the 4:3 frame), q82, 74KB |
+| `product-sofa-thumb-01..05.webp` | 400w / q90, 10–19KB (the owner's thumb spec) |
+| `product-lifestyle-01/02.webp` | 900w / q82 (established section convention) |
+| `product-related-01..04.webp` | 900w / q82 (established card convention) |
+
+### Build blocker + owner-approved fix (the repo's first dynamic route)
+
+`next build` failed exporting the `/products/[slug]` fallback shell: the shared Navbar's
+`usePathname()` cannot be frozen for an unknown path under Next 16 `cacheComponents`
+(`blocking-prerender-client-hook`). ALL in-page escapes were rejected/ineffective — `dynamic` and
+`dynamicParams` are hard errors under cacheComponents, `instant = false` does not skip prerendering,
+and `generateStaticParams` alone still exports the failing shell. Fixed with the documented [stream]
+remedy **with the owner's explicit approval (mid-task Q&A + CRITICAL block)**: wrap ONLY
+`<Navbar />` in `<Suspense>` in `src/app/layout.tsx` with a CLS-safe empty
+`h-16 border-b border-border bg-background md:h-20` fallback box (Footer/WhatsAppButton and
+`Navbar.tsx` untouched). Note: the CRITICAL snippet's `h-[80px] lg:h-[64px]` was corrected to
+`h-16 md:h-20` per the same block's "exact same height as real navbar (h-20 desktop / h-16 mobile)"
++ AGENTS §6 (no arbitrary values). Result: `/products/sofa-test` ○ static, `/products/[slug]`
+◐ partial prerender; every slug renders the placeholder (dev-verified 200). Phase 3 swaps
+`generateStaticParams` to catalogue slugs; the docs-preferred long-term fix (push `usePathname`
+into Suspense-wrapped Navbar leaves) stays queued for the dedicated header task with the
+6-breakpoint header QA.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 1 HIGH / 5 MEDIUM / 4 LOW.**
+
+- **HIGH FIXED** — `ProductGallery.tsx` had a half-implemented tabs pattern: the strip renders
+  indices 1–5, so with the hero active NO tab had `aria-selected="true"` (invalid state); no roving
+  tabindex/Arrow-key handling; `tabpanel` never `aria-labelledby` its tab. Fix: dropped the tab
+  roles entirely — strip is now `role="group"` + `aria-pressed` toggles (honest for a carousel whose
+  hero has no tab), main container a plain div (dead `id`/`aria-controls`/`aria-label` removed).
+  Verified by `tsc`/`build` + own review — **no auditor re-deploy** per the owner's QA protocol.
+- **MEDIUM RECORDED** (§7): `aspect-[4/3]` bracket syntax in `ProductGallery`/`ProductDetails`
+  (fold into the project-wide bracket bucket); breadcrumb links ≈16px hit area < 44px law;
+  `/contact#enquiry-form` scrolls under the 65/81px sticky header (no `scroll-mt-*` /
+  `scroll-padding-top` — target file not in this task's stage list).
+- **MEDIUM FIXED (owner-directed immediately after the QA report):** the `layout.tsx` Suspense
+  fallback was **1px shorter** than the real navbar (real = `h-16 md:h-20` div + `border-b` on the
+  header = 65/81px; fallback = `border-b` inside the border-box = 64/80px) → 1px CLS when the
+  navbar streams in. Fix applied in `src/app/layout.tsx`: nest
+  `<div className="border-b border-border bg-background"><div className="h-16 md:h-20" /></div>` —
+  the owner's Step-5 stage-list limit was explicitly superseded by this instruction; verified
+  `tsc`/`build` → 10/10 and amended into the audit commit. (The owner's `sed` pattern listed the
+  classes in a different order and would have silently no-op'd; the identical result was applied
+  via exact-match edit.)
+- **LOW RECORDED** (§7): thumbnail `alt=""` (WCAG-correct for redundant thumbs — owner confirms);
+  `focus-visible:ring-ring/50` ≈2.4:1 vs `WhatsAppButton`'s full-opacity ring (consistency pass);
+  inert "Read more" buttons (Phase 3 link, known placeholder pattern).
+- **Auditor's passing checks (mandates):** every `fill` has a `relative` parent (the About defect
+  class absent); `<section>`/`<h2>`/`<p>` + `<dl>/<dt>/<dd>` hairline specs correct; WhatsApp
+  expression byte-for-byte identical to `WhatsAppButton.tsx:12–13` and `/contact#enquiry-form`
+  resolves (`EnquiryForm.tsx:59`); both CTAs `min-h-11` + focus rings; 6 images, hero = 0,
+  wraparound `(current + delta + len) % len`, 44px arrows wrapping 40px circles, 3/5-col strip,
+  2px active border, no zoom; tokens/headings (h1→h2→h3, one `<main>`)/contrast AA/reduced-motion
+  pass; Suspense wraps ONLY the Navbar; `instant`/`generateStaticParams` verified against the
+  Next 16.5.1 source as coherent and correctly commented.
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW / 5 INFO — all 6
+owner-mandated checks PASS, zero code changes.** (1) `[slug]` never reaches render (page takes no
+props; 0 `params`/`searchParams`/`headers` reads; 0 `dangerouslySetInnerHTML`/`eval`); (2) WhatsApp
+origin-locked — 14/14 adversarial payloads resolved to `https://wa.me` only, digit-strip +
+`encodeURIComponent` byte-identical to the reference, `noopener noreferrer` present, 0 hardcoded
+numbers in `src/`; (3) no PII — gallery state is a bounds-safe numeric index + touch ref, 0
+storage/cookie/fetch/console; (4) 0 secret patterns in `src/` and the whole `.next` tree, single
+`process.env` = the public `NEXT_PUBLIC_WHATSAPP_NUMBER`, client/server split correct; (5) all
+images local, exactly 1 external URL literal (wa.me); (6) the committed `layout.tsx` Suspense diff
+is import + wrapper + static div only — no security impact. **LOW (owner):** the dummy
+`.env.local` number `1234567890` is inlined into gitignored `.next/` artifacts (0 source hits;
+public business contact) — set the real E.164 in the deploy env (already-recorded row). **INFO
+recorded (§7):** `NEXT_PUBLIC_WHATSAPP_NUMBER` is missing from `.env.example` (shared file — not
+edited); `instant = false` has no security impact (byte-identical output for any slug); no
+`noindex` needed for placeholders (Phase 3 adds per-product metadata + JSON-LD); no security
+headers in `next.config.ts` (existing AGENTS §13 row).
+
+### Verification (2026-12-14, after the QA fix)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm lint` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, 10/10 pages: `/products/sofa-test` ○ static,
+  `/products/[slug]` ◐ partial prerender)
+- `pnpm dev` → `curl http://localhost:3000/products/sofa-test` → **HTTP 200** (bonus probe:
+  `/products/another-piece` → 200) → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Phase 3 (backend logic)
+
+1. **Product and category contract** (§6 NEEDS-BACKEND): the `[slug]` lookup, per-product metadata
+   + JSON-LD (SEO pass), `generateStaticParams` from catalogue slugs, spec/price/availability data
+   replacing `[X HERE]`, "You may also like" from real related products, and the `Read more`
+   anchors on Home/Collections finally pointing at real slugs. Until ready: typed mocks in
+   `src/features/products/mocks.ts` with the same signatures.
+2. **Enquiry submission and Brevo** (§6): "Send an enquiry" already targets
+   `/contact#enquiry-form` — the Contact form gains `submitEnquiry` with the recorded no-
+   `action`/`method` guard; the product WhatsApp pre-fill becomes the real product name + link.
+3. **Settings** (§6): WhatsApp/phone/email/address/hours replace the `[X HERE]` placeholders
+   (incl. `siteConfig.contact.whatsapp` → real E.164, which also silences the LOW env finding).
+4. Frontend follow-ups queued: the `layout.tsx` fallback 1px CLS (owner approval needed), breadcrumb
+   44px + `scroll-mt` anchor fixes, focus-ring consistency, bracket-syntax cleanup, skip link,
+   and the SEO pass (`openGraph`, `sitemap.ts`/`robots.ts`, real `siteConfig.url`, metadata title
+   pattern, JSON-LD).

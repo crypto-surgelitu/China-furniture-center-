@@ -36,7 +36,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-background text-foreground font-body">
         <Suspense
           fallback={
-            <div className="h-16 border-b border-border bg-background md:h-20" />
+            <div className="border-b border-border bg-background">
+              <div className="h-16 md:h-20" />
+            </div>
           }
         >
           <Navbar />

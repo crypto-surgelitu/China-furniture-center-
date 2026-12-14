@@ -63,10 +63,10 @@ export function ProductGallery() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Plain container: the strip selects images via aria-pressed toggles, so
+          no tab/tabpanel roles apply here (auditor 2026-12-14 — the previous
+          partial tabs pattern had no selected tab while the hero was shown). */}
       <div
-        id="product-gallery-main"
-        role="tabpanel"
-        aria-label="Product image"
         className="group relative aspect-[4/3] overflow-hidden rounded-lg border border-border bg-secondary"
         onTouchStart={(event) => {
           touchStartX.current = event.touches[0]?.clientX ?? null;
@@ -111,7 +111,7 @@ export function ProductGallery() {
         </button>
       </div>
       <div
-        role="tablist"
+        role="group"
         aria-label="Product gallery thumbnails"
         className="grid grid-cols-3 gap-3 lg:grid-cols-5"
       >
@@ -122,9 +122,7 @@ export function ProductGallery() {
             <button
               key={image.src}
               type="button"
-              role="tab"
-              aria-selected={active}
-              aria-controls="product-gallery-main"
+              aria-pressed={active}
               aria-label={`Show image ${imageIndex + 1} of ${images.length}`}
               onClick={() => setIndex(imageIndex)}
               className={cn(
