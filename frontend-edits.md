@@ -364,3 +364,101 @@ exit 0.
 3. Frontend follow-ups queued: the `FeaturedPieces` `relative` fix (Home), skip link, `openGraph` +
    `sitemap.ts`/`robots.ts` SEO pass, and the recorded §7 cleanups.
 4. Phase 3 backend contracts unchanged from Part 2b (products/categories, enquiry + Brevo, settings).
+
+---
+
+## Part 2d + QA chain — Contact screen (appended 2026-12-14)
+
+Status: the Contact screen was built from the Stitch export and committed by the owner as `8a0d4d4`;
+this QA session's docs are **staged, NOT committed**.
+
+### The screen (`src/components/contact/` + `src/app/contact/page.tsx`)
+
+Built from Stitch project `5487036220347946674`, screen `dd947c6e346f4112b7d618349a8172f2` ("Contact",
+2560×3642), rendered at `/contact` inside `<main>` in the export's order (page-header band →
+2-column section), with per-page `metadata` from the export's `<title>`:
+
+| Component | What it renders |
+|---|---|
+| `ContactHero.tsx` | Warm-stone band (the export has NO hero image on this screen): breadcrumb Home / Contact, `h1` "Contact us", subtext "Visit our showroom, call us or send an enquiry." — taupe-on-stone copy uses `text-foreground` (4.46:1 recorded precedent) |
+| `ContactInfo.tsx` | Hairline-divided details from `siteConfig.contact` ([ADDRESS/PHONE/EMAIL/HOURS HERE] as plain text until Phase 3 settings) with Lucide `MapPin`/`Phone`/`Mail`/`Clock` icons (1.5px, brand-red accents); full-width red "Chat on WhatsApp" CTA (same digit-strip + pre-filled message as `WhatsAppButton.tsx`); 4:3 map placeholder (`relative` container) = `contact-map.webp` + owner-neutral alt + `[MAP HERE]` + "Get directions" `href="#"` |
+| `EnquiryForm.tsx` | **VISUAL ONLY** stone form card ("Send an enquiry" + one-business-day line) with all 7 export controls as standard HTML/shadcn inputs and ZERO validation logic (no required rules, no react-hook-form/zod): Full name, Phone (`+254 XXX XXX XXX` placeholder, owner), Email (optional), "I am interested in" select (5 export options), "Product of interest" **dropdown** (owner swap — one `[PRODUCT NAME HERE]` MOCK option until Phase 3), Message textarea, consent checkbox, full-width red "Send enquiry" — the button itself calls `e.preventDefault()` and shows the temporary `role="status"` alert "Enquiry system launching soon." (auto-hides after 5s). No `action`/`method`/`onSubmit` on the form |
+
+Supporting additions: `src/components/ui/input.tsx` + `src/components/ui/textarea.tsx` (shadcn
+base-nova primitives generated via `pnpm exec shadcn add input textarea`, no new dependencies —
+staged with the task per owner approval so the snapshot compiles).
+
+### The 1 WebP file (`public/images/`)
+
+| File | Size | Notes |
+|---|---|---|
+| `contact-map.webp` | 900×491, 41KB | 900w / q82 (owner's map-image spec); source 1408×768 = `=w1920` CDN cap. The screen's only new image — its other 2 hosted URLs are the logo ×2 (skipped, DESIGN §2). Downloaded via `curl -L` into `public/.raw/`, converted with sharp, then `public/.raw/` and the temp scripts deleted |
+
+### Owner decisions applied (pre-build Q&A + CRITICAL REMINDER, 2026-12-14)
+
+1. **Form = FULL export controls** (7 incl. "I am interested in" select + consent checkbox) with
+   "Product of interest" swapped to a **dropdown** (the export's text input).
+2. **Visual-only form**: standard HTML/shadcn inputs, NO validation logic; the submit button itself
+   does `e.preventDefault()` + temporary alert "Enquiry system launching soon." (no RHF/zod/resolvers
+   installed, no API/Brevo wiring — Phase 3).
+3. **Map alt = "Decorative map illustration of showroom location"** (neutral; the export's alt
+   asserted Foshan, China, contradicting DESIGN §1a Mombasa) and the **phone placeholder
+   `+254 XXX XXX XXX`** (no +86 hint).
+4. **Staging**: the 2 generated ui primitives staged with the task (owner approval — they'd otherwise
+   break the snapshot).
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW — zero code fixes required.**
+
+- **MEDIUM RECORDED** (§7) — the map image's **pixels** still depict Foshan, China ("CONTACT -
+  Foshan HQ", "Foshan (China)", "Louvre Furniture Mall", company pinned in Foshan) plus native
+  359×195 upscaling and Stitch export-widget chrome; the owner decision neutralised the alt only.
+  Owner-accepted placeholder, deferred to the Phase 3 real map/directions replacement.
+- **LOW RECORDED** (§7, folded into existing buckets): `aspect-[4/3]` bracket syntax; dead anchor
+  `id="enquiry-form"` (plausible Phase-3 target for the product-page "Send an enquiry" link);
+  contact details as nested `div`s instead of `<dl>/<dt>/<dd>` (pure semantics, no WCAG failure).
+- **Out-of-scope notes recorded** (§7): stale "/contact does not exist yet" comment in
+  `ValuesOrShowroom.tsx:12`; WhatsApp FAB transient edge-clip at some 360px scroll positions;
+  `docs/design/` contains no export images so export comparison was impossible (visual QA ran
+  against the built page); LCP `loading=eager` advisory (current lazy loading is correct per §7).
+- **Auditor's passing checks (measured):** 360px `scrollWidth == clientWidth` with zero overflowing
+  elements; all targets 44px; contrast 13.5:1 charcoal/stone, 5.18:1 taupe/ivory, 7.17:1
+  white/red, 6.59:1 red/ivory (all AA); one `h1` + one `<main>`; labels/`aria-label`/`aria-current`
+  correct; `role="status"` announced; map container `position: relative` (the About defect class
+  verified absent); reduced-motion emulated → content visible, no animation; inert-form contract
+  verified (submit shows the alert, no navigation); `tsc`/`eslint` exit 0; 0 console errors.
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM** (2 LOW + 3 INFO, no code
+changes required). All six checks negative: zero secret patterns in the 4 files and across **341
+production build artifacts** (Brevo/Supabase/Turnstile patterns = 0 hits; the scanner's validity
+proven by finding the intentionally-public `NEXT_PUBLIC_WHATSAPP_NUMBER`); the only `process.env`
+in `src/` is that one public var; zero `dangerouslySetInnerHTML`/`javascript:`/URL concatenation
+(the one built-HTML hit is Next.js's own error-page CSS, not markup); client import graph = react +
+shadcn + lucide only (no Supabase/server modules); all images local (`remoteImages: []`), no
+`remotePatterns`; zero open-redirect surface. **PII empirically proven inert**: realistic PII
+submitted via click AND Enter → 0 fetch/XHR/beacon, 0 storage/cookie writes, 0 navigations, the
+native submit event never fired; XSS payloads never reached `innerHTML`; the WhatsApp href
+digit-strip (`replace(/[^0-9]/g,"")`) withstood 11 adversarial URL-injection inputs; no
+`console.*` anywhere in `src/`. INFO records (§7): Phase 3 must forbid `action`/`method` on this
+form until `submitEnquiry` is wired (PII-in-URL trap); `siteConfig.url` is a localhost dev
+placeholder for future canonicals. The `.env.local` Brevo-key LOW is the already-recorded owner
+item (§7 row for the Home QA).
+
+### Verification (2026-12-14, after the QA — zero code changes were needed)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, `/contact` prerendered static, `BUILD_OK`)
+- `pnpm dev` → `curl http://localhost:3000/contact` → **HTTP 200** → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Enquiry Confirmation screen next
+
+1. **Enquiry Confirmation (TASKS §2 #6, next):** short thank-you, what happens next, contact link;
+   no personal data in the URL; `noindex`. Depends on the `submitEnquiry` contract (§6 NEEDS-BACKEND,
+   until ready a typed mock in `src/features/enquiries/mocks.ts`).
+2. Then Product Detail (§2 #3) per the screen order.
+3. Phase 3 wiring for Contact (§6): the EnquiryForm gains `submitEnquiry`/Brevo + the Phase 3 guard
+   (no `action`/`method` until wired); "Product of interest" dropdown options become catalogue data;
+   contact values become `tel:`/`mailto:`/maps links from settings.
+4. Frontend follow-ups queued: stale About comment, bracket-syntax/unheaded-section/`<dl>` cleanup
+   pass, skip link, `openGraph` + `sitemap.ts`/`robots.ts` + real `siteConfig.url` SEO pass.
