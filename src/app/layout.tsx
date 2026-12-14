@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Inter } from "next/font/google";
+import { Suspense } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -33,7 +34,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground font-body">
-        <Navbar />
+        <Suspense
+          fallback={
+            <div className="h-16 border-b border-border bg-background md:h-20" />
+          }
+        >
+          <Navbar />
+        </Suspense>
         <div className="flex flex-1 flex-col">{children}</div>
         <Footer />
         <WhatsAppButton />
