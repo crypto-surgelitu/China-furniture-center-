@@ -1,7 +1,5 @@
-import Image from "next/image";
-
 import { FadeRise } from "@/components/home/fade-rise";
-import { Button } from "@/components/ui/button";
+import { ProductCard } from "@/components/shared/ProductCard";
 
 /**
  * Collections product grid — DESIGN.md §5 product card (4:5 image, thin
@@ -106,47 +104,14 @@ export function ProductGrid() {
           <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {pieces.map((piece) => (
               <li key={piece.image}>
-                <article className="flex h-full flex-col border border-border bg-background">
-                  <div className="group relative aspect-[4/5] overflow-hidden">
-                    <Image
-                      src={piece.image}
-                      alt={piece.alt}
-                      fill
-                      sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-                      className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
-                    />
-                    {piece.offer ? (
-                      <span className="absolute top-3 left-3 border border-border bg-background/95 px-2.5 py-1 text-xs font-medium uppercase tracking-label text-primary">
-                        Offer
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-1 flex-col items-start gap-2 p-6">
-                    <p className="text-xs font-medium uppercase tracking-label text-muted-foreground">
-                      {piece.category}
-                    </p>
-                    <h2 className="font-heading text-2xl text-foreground">
-                      [PRODUCT NAME HERE]
-                    </h2>
-                    <p className="flex items-baseline gap-3">
-                      <span className="font-body font-medium text-foreground">
-                        [PRICE HERE]
-                      </span>
-                      {piece.offer ? (
-                        <span className="font-body text-sm text-muted-foreground line-through">
-                          [OLD PRICE HERE]
-                        </span>
-                      ) : null}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
-                    >
-                      Read more
-                    </Button>
-                  </div>
-                </article>
+                <ProductCard
+                  image={piece.image}
+                  alt={piece.alt}
+                  category={piece.category}
+                  sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+                  offer={piece.offer}
+                  titleAs="h2"
+                />
               </li>
             ))}
           </ul>

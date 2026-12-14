@@ -1,7 +1,5 @@
-import Image from "next/image";
-
-import { Button } from "@/components/ui/button";
 import { FadeRise } from "@/components/home/fade-rise";
+import { ProductCard } from "@/components/shared/ProductCard";
 
 /**
  * Home featured pieces — DESIGN.md §8 ("featured pieces", max 6–8) and §5
@@ -60,35 +58,13 @@ export function FeaturedPieces() {
           <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {featuredPieces.map((piece) => (
               <li key={piece.image}>
-                <article className="flex h-full flex-col border border-border bg-background">
-                  <div className="group relative aspect-[4/5] overflow-hidden">
-                    <Image
-                      src={piece.image}
-                      alt={piece.alt}
-                      fill
-                      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                      className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="flex flex-1 flex-col items-start gap-2 p-6">
-                    <p className="text-xs font-medium uppercase tracking-label text-muted-foreground">
-                      {piece.category}
-                    </p>
-                    <h3 className="font-heading text-2xl text-foreground">
-                      [PRODUCT NAME HERE]
-                    </h3>
-                    <p className="font-body font-medium text-foreground">
-                      [PRICE HERE]
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
-                    >
-                      Read more
-                    </Button>
-                  </div>
-                </article>
+                <ProductCard
+                  image={piece.image}
+                  alt={piece.alt}
+                  category={piece.category}
+                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                  titleAs="h3"
+                />
               </li>
             ))}
           </ul>
