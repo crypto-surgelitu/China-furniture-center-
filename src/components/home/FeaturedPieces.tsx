@@ -61,7 +61,7 @@ export function FeaturedPieces() {
             {featuredPieces.map((piece) => (
               <li key={piece.image}>
                 <article className="flex h-full flex-col border border-border bg-background">
-                  <div className="group aspect-[4/5] overflow-hidden">
+                  <div className="group relative aspect-[4/5] overflow-hidden">
                     <Image
                       src={piece.image}
                       alt={piece.alt}

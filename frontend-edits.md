@@ -261,3 +261,106 @@ From docs/TASKS.md §6 (owner: backend agent) — same three contracts as the Ho
    the `[X HERE]` placeholders in `src/config/site.ts`.
 4. Hardening carry-forwards: security headers in `next.config.ts` (needs owner approval), and
    `src/lib/env.ts` as the single validated env reader (keep service-role/Brevo keys server-only).
+
+---
+
+## Part 2c + QA chain — About screen (appended 2026-12-14)
+
+Status: the About screen was built from the Stitch export and QA'd; the QA fixes + docs are **staged,
+NOT committed** (at QA start git showed the About set staged-but-uncommitted despite being described as
+committed — same situation as the Collections QA session; nothing was blocked either way).
+
+### The screen (`src/components/about/` + `src/app/about/page.tsx`)
+
+Built from Stitch project `5487036220347946674`, screen `7a03ca09a73c4707b00e1a3c8e92be62` ("About",
+2560×7110), rendered at `/about` inside `<main>` in the export's order, with per-page `metadata` from
+the export's own `<title>`:
+
+| Component | What it renders |
+|---|---|
+| `AboutHero.tsx` | Full-bleed dark banner (`bg-foreground` band + `about-banner.webp` at `opacity-75`, `fill`+`priority`+`sizes="100vw"`, `h-135` = 540px) with a **flat** `bg-foreground/60` overlay behind the text block (owner decision "flat overlay, no gradient" — DESIGN §6 forbids gradients; measured 7.83:1 ivory contrast on the real asset). Export-literal copy: "About us" eyebrow + two-line `h1` company name, no subtext |
+| `BrandStory.tsx` | "Our story" label + heading in a narrow left column, two export paragraphs, stats row (`2012` / `3 Core Divisions` / `Direct`) |
+| `Capabilities.tsx` | Stone band + 3 numbered pillar cards (01 Design / 02 Manufacturing / 03 Sales and delivery) — the export's own body copy; eyebrow uses `text-foreground` (taupe-on-stone = 4.46:1, recorded footer precedent) |
+| `Craftsmanship.tsx` | 4:3 image (`about-craftsmanship.webp`) + `[IMAGE CAPTION HERE]` + copy + **"Explore Collections"** → real `<Link href="/collections">` (owner direction), shadcn outline → brand-red fill on hover, `min-h-11` |
+| `ValuesOrShowroom.tsx` | Showroom copy + 4:3 gallery image (`about-showroom.webp`) + `[IMAGE CAPTION HERE]` + **"Plan Your Visit"** → `<Link href="/contact">` (route pending Phase 2 — recorded in TASKS §7, owner-accepted, NOT a defect) |
+| `VisitOrEnquire.tsx` | "Showroom & concierge" contact strip; the 4 values come from `siteConfig.contact` (DESIGN §11 bracketed placeholders), mirroring the Home contact strip |
+
+All six reuse the shared `FadeRise` wrapper (`MotionConfig reducedMotion="user"`). No backend, no
+database, no forms, no user input.
+
+### The 3 WebP files (`public/images/`)
+
+Downloaded via `curl -L` from the screen's hosted URLs (`=w1920` CDN variant — the plain URL serves
+only 512px) into `public/.raw/`, converted with sharp to WebP q82, then `public/.raw/` and the temp
+scripts deleted:
+
+| File | Size | Notes |
+|---|---|---|
+| `about-banner.webp` | 1408×768, 106KB | 1920w target; Stitch CDN caps at 1408w (same as Home hero) |
+| `about-craftsmanship.webp` | 900×491, 57KB | 900w / q82 |
+| `about-showroom.webp` | 900×491, 67KB | 900w / q82 |
+
+All 3 were NEW (zero URL overlap with the 23 existing images; the screen's other 2 hosted URLs are the
+logo, deliberately not downloaded — DESIGN §2, local `public/brand/` mark only).
+
+### Owner decisions applied (pre-build Q&A, 2026-12-14)
+
+1. **Hero: flat overlay, no gradient** — replaced the export's `from-charcoal/80 → charcoal/20` scrim
+   with a flat `bg-foreground/60` (also closes the recorded "scrim needs owner decision" item).
+2. **Hero copy: export-literal** — "About us" + two-line company-name `h1`; no subtext, no placeholder.
+3. **Scope: build the full export** — all six sections (the export's showroom branch lives in the
+   required `ValuesOrShowroom.tsx`; the values grid became `Capabilities.tsx`).
+4. **CTAs** — "Explore Collections" = real `/collections` link; "Plan Your Visit" = `/contact` link,
+   pending route recorded in TASKS §7 as owner-directed, not a defect.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 2 HIGH / 1 MEDIUM / 2 LOW.**
+
+- **HIGH ×2 FIXED (same root cause)** — `Craftsmanship.tsx:23` and `ValuesOrShowroom.tsx:49` used
+  `<Image fill>` inside `aspect-[4/3]` divs **without `relative`**: measured live, both photos detached
+  to document top (y=0) and painted over the hero, so the About hero displayed `about-showroom.webp`
+  instead of `about-banner.webp`; Next.js logged `parent element with invalid "position"`. Fix: added
+  `relative` to both containers (matches the correct `ProductGrid.tsx:110` pattern). Verified by
+  `tsc`/`build` + own review — **no auditor re-deploy** per the QA protocol.
+- **MEDIUM RECORDED** (frontend, TASKS §7) — `about/page.tsx` metadata has no `openGraph`; the same gap
+  exists in `collections/page.tsx`, so it is fixed once as a convention in the SEO pass (TASKS §5).
+- **LOW RECORDED** (TASKS §7) — dead anchor `id="contact-strip"` (repo-wide: only its own definition);
+  `aspect-[4/3]` bracket syntax (same style nit as the Collections `aspect-[4/5]` row).
+- **Auditor's passing checks (measured):** token resolution (`max-w-content` 1320px, `tracking-label`
+  1.44px, `min-h-11` 44px, `h-135` 540px), contrast (6.6:1 primary-on-ivory, 5.2:1 taupe-on-ivory,
+  7.83:1 hero), one `h1` + correct heading order, 360px no horizontal scroll, visible focus rings,
+  `tsc`/`lint` exit 0.
+- **Out-of-scope escalations recorded in TASKS §7:** (1) **Home `FeaturedPieces.tsx` has the SAME
+  `fill`-without-`relative` defect** (all 6 images at y=0 — separate Home task); (2) no skip link
+  (WCAG 2.4.1 — shared Navbar/root layout task); (3) `src/app/sitemap.ts` / `robots.ts` missing
+  (SEO pass).
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM** (3 LOW + 1 INFO, no code changes
+required). All six checks negative: no secret/key patterns in the 7 files or in the built
+`.next/static/` client bundle (scanned for `v1.*`, `xkeysib-*`, `0x4*`, `supabase.co` — 0 hits); the
+import graph is closed (only `FadeRise`, `button.tsx`, `siteConfig`, `cn` — the single env read is the
+intentionally-public `NEXT_PUBLIC_WHATSAPP_NUMBER`); zero `dangerouslySetInnerHTML`/`javascript:`/
+`eval`/event handlers; all hrefs static internal literals (`/collections`, `/contact`) — no
+concatenation, no open redirects; all 3 images local with no `remotePatterns` in `next.config.ts`
+(optimizer SSRF surface rejected) and the WebPs verified valid `RIFF/WEBP/VP8` with no embedded
+scripts/XMP; no forms/PII/storage/logging. The 3 LOWs are the already-tracked `/contact` pending link
+and the intentional bracketed placeholders (owner PLACEHOLDER GUARD); the INFO notes `FadeRise` is the
+only client module (framer-motion, hydration-safe). It also re-ran `pnpm build`/`lint`/`tsc` — all
+exit 0.
+
+### Verification (2026-12-14, after the QA fixes)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, `/about` prerendered static, `BUILD_OK`)
+- `pnpm dev` → `curl http://localhost:3000/about` → **HTTP 200** → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Contact screen next
+
+1. **Contact screen (TASKS §2 #5, next):** resolves the "Plan Your Visit" `/contact` link; showroom
+   address/phone/email/hours/map placeholder + the enquiry form (needs the `submitEnquiry` contract —
+   §6 NEEDS-BACKEND, until ready a typed mock in `src/features/enquiries/mocks.ts`).
+2. Then Enquiry Confirmation (§2 #6), then Product Detail (§2 #3) per the screen order.
+3. Frontend follow-ups queued: the `FeaturedPieces` `relative` fix (Home), skip link, `openGraph` +
+   `sitemap.ts`/`robots.ts` SEO pass, and the recorded §7 cleanups.
+4. Phase 3 backend contracts unchanged from Part 2b (products/categories, enquiry + Brevo, settings).
