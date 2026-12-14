@@ -462,3 +462,115 @@ item (§7 row for the Home QA).
    contact values become `tel:`/`mailto:`/maps links from settings.
 4. Frontend follow-ups queued: stale About comment, bracket-syntax/unheaded-section/`<dl>` cleanup
    pass, skip link, `openGraph` + `sitemap.ts`/`robots.ts` + real `siteConfig.url` SEO pass.
+
+---
+
+## Part 2e + QA chain — Enquiry Confirmation screen + shared ProductCard (appended 2026-12-14)
+
+Status: the screen and refactor were built in the previous task and committed by the owner as
+`799a434`; this QA session's docs are **staged, NOT committed**.
+
+### The screen (`src/components/enquiry/` + `src/app/enquiry-confirmation/page.tsx`)
+
+Built from Stitch project `5487036220347946674`, screen `9a8068c85e124fe5a3f3a793b9da5d49`
+("Enquiry Confirmation", 2560×3678), rendered at the owner-specified flat route
+`/enquiry-confirmation` (AGENTS §5 sketch shows `enquiry/confirmation/` — recorded deviation),
+inside `<main>` with per-page `metadata` (export `<title>` + `robots: { index: false }` per the
+TASKS §2 #6 spec: no personal data in the URL, `noindex`):
+
+| Component | What it renders |
+|---|---|
+| `ConfirmationContent.tsx` | Centred success mark (the export's bordered circle + check glyph = Lucide `Check` 1.5px — the screen has no icon image), export headline "Thank you, we have received your enquiry" (`font-heading`, h1), export subtext "Our team will get back to you shortly", and the export's two CTAs with REAL destinations (owner Q&A): "Continue browsing" outline → `/collections`, "Chat on WhatsApp" red → `wa.me` with the SAME digit-strip logic as `WhatsAppButton.tsx` (`siteConfig.contact.whatsapp` ← `NEXT_PUBLIC_WHATSAPP_NUMBER`, placeholder fallback) and the owner's pre-fill **"Hi, I just submitted an enquiry and would like to follow up."** (`encodeURIComponent`). Both `min-h-11` (44px) with the shadcn `focus-visible` ring. Static page — zero backend/form logic |
+| `SuggestedPieces.tsx` | Headed export section "Suggested pieces" (`h2`) — a 3-card row using the SHARED `ProductCard` (owner: "no new card variant"), export alt texts + category labels (Home Furniture ×2, Office Furniture), `[PRODUCT NAME HERE]`/`[PRICE HERE]` placeholders, static `type="button"` "Read more" (Phase 3 link) |
+
+### The 3 WebP files (`public/images/`)
+
+| File | Size | Notes |
+|---|---|---|
+| `suggested-armchair.webp` | 900×491, 34KB | 900w / q82 (product-shot convention — the 400px/q90 icon spec doesn't apply: this screen has no icon/illustration images) |
+| `suggested-coffee-table.webp` | 900×491, 56KB | source 1408×768 = `=w1920` CDN cap |
+| `suggested-credenza.webp` | 900×491, 25KB | downloaded via `curl -L` into `public/.raw/`, converted with sharp, `.raw/` + temp scripts deleted |
+
+### Shared ProductCard extraction (owner CRITICAL, same task)
+
+- `src/components/shared/ProductCard.tsx` — the ONE card implementation (AGENTS §5 reserves
+  `components/shared` for product-card): strict superset of the two previous inline cards. The
+  Offer badge, `[OLD PRICE HERE]` struck-through span and `offer` flag from ProductGrid pass
+  through untouched; `sizes` prop keeps each grid's original string (Home 640px breakpoint,
+  Collections 768px); `titleAs` prop keeps the original heading levels (h3 Home/Suggested,
+  h2 Collections) so every page's accessibility outline is unchanged.
+- BOTH `src/components/home/FeaturedPieces.tsx` and `src/components/collections/ProductGrid.tsx`
+  refactored to import it (inline cards removed; data arrays/types untouched). Home's price `<p>`
+  was normalised to the Collections markup (inert `flex items-baseline gap-3` wrapper + inner
+  `<span>` — pixel-identical, recorded in TASKS §7).
+- Render-identity probed on the prerendered HTML: Collections keeps 3 Offer badges + 3 old prices
+  + 12 `h2` names + 768px `sizes`; Home keeps 6 `h3` names + 640px `sizes` + 0 offer elements;
+  the confirmation row renders 3 `h3` cards with no offers.
+
+### Owner decisions applied (pre-build Q&A + CRITICAL blocks, 2026-12-14)
+
+1. **CTAs = export labels with real destinations** ("Continue browsing" → `/collections`,
+   "Chat on WhatsApp" → wa.me) — the export's dead `href="#"` replaced.
+2. **Full export scope incl. "Suggested pieces"** (3 product photos at 900w/q82).
+3. **WhatsApp pre-fill** = owner's exact copy (above), same digit-strip logic as
+   `WhatsAppButton.tsx`; both buttons `min-h-11` + focus-visible rings.
+4. **Shared ProductCard** extracted (superset; both call sites refactored; all three staged
+   together); static placeholders only — no backend logic anywhere on this screen.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW — zero code fixes required.**
+
+- **MEDIUM RECORDED** (§7): `aspect-[4/5]` bracket arbitrary-value syntax in `ProductCard.tsx:40`
+  (AGENTS §6; Tailwind 4.3.3 supports `aspect-4/5`) — carried over byte-identical from both
+  pre-existing cards (verbatim extraction), syntax-only, now the pattern's single implementation.
+  Folded into the existing bracket-syntax cleanup bucket.
+- **LOW RECORDED** (§7): empty `<div>` divider should be `<hr>` (`page.tsx:27`); number-less
+  `wa.me/?text=` fallback when the env var is unset (logic byte-identical to
+  `WhatsAppButton.tsx:12–13`, no hardcoded number — root cause is the shared config, already-
+  recorded owner item); `SuggestedPieces` has no 2-column tablet step (export's 3-piece row —
+  defensible, nothing breaks).
+- **Refactor-preservation verdict: PASS (recorded §7)** — diffed against `799a434^`: offer badge
+  and old-price classes byte-identical, `titleAs` h3/h2 correct per call site, each `sizes` string
+  matches its original exactly, Home price visual classes identical, and `aspect-[4/5]`/
+  `[PRODUCT NAME HERE]` occur ONLY in ProductCard (no leftover inline copies).
+- **Out-of-scope note recorded** (§7): `src/config/site.ts:23` reads `process.env` directly
+  instead of via `src/lib/env.ts` (AGENTS §7) — Phase 3 settings/env pass, coordinate (env.ts is
+  backend-owned).
+- **Auditor's passing checks:** focus-visible rings on BOTH CTAs (executed the real `cn` merges),
+  contrasts 7.17:1 white/red, 4.9:1 white/red-hover, 5.18:1 taupe/ivory, 6.5:1 focus border —
+  all AA; heading order h1→h2→h3; `min-h-11` = 44px verified; 360px clean; `motion-safe` zoom
+  1.05/500ms + `MotionConfig reducedMotion="user"`; all 3 images `fill` in `relative aspect-[4/5]`
+  with `sizes`; `tsc` + `eslint` exit 0.
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW — no code changes
+required.** All six checks negative: WhatsApp href proven origin-locked (14/14 adversarial env
+payloads — `javascript:`, `//evil`, `data:`, CRLF, traversal, empty — resolved to the
+`https://wa.me` origin only; the digit-strip is a total filter, `encodeURIComponent` pre-fill,
+`noopener noreferrer` present); zero hardcoded phone numbers (repo grep 0); zero secret patterns
+(the only `process.env` in `src/` is the public `NEXT_PUBLIC_WHATSAPP_NUMBER`; import graph =
+react/framer-motion/base-ui/cva/cn only); zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`; the
+page consumes ZERO URL/query/header data (no `useSearchParams`/`searchParams`/`headers()` anywhere
+in `src/`); all 21 referenced image paths local `next/image` (0 remote, 0 missing); exactly 1
+external URL literal in scope (the wa.me link); no PII storage/logging/fetch, no `console.*`;
+`noindex` confirmed. INFO notes (intentional/already recorded): inert `Read more` `type="button"`,
+the `[WHATSAPP HERE]` fallback, and the `.env.local` Brevo key (owner item).
+
+### Verification (2026-12-14, after the QA — zero code changes were needed)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, 8/8 static incl. `/enquiry-confirmation`, `BUILD_OK`)
+- `pnpm dev` → `curl http://localhost:3000/enquiry-confirmation` → **HTTP 200** → server stopped (`SERVER_STOPPED`)
+
+### Next steps — Product Detail screen next
+
+1. **Product Detail (TASKS §2 #3, next):** large gallery with thumbnails, name/category/price,
+   "Enquire on WhatsApp" + "Send an enquiry" link (target the `id="enquiry-form"` anchor on
+   `/contact`), descriptions, specification list, availability, "You may also like" row (now easy —
+   the shared `ProductCard`).
+2. Then the remaining frontlog: SEO pass (`openGraph`, `sitemap.ts`/`robots.ts`, real
+   `siteConfig.url`), skip link, cleanup pass (bracket syntax incl. `ProductCard.tsx:40`,
+   `<hr>` divider, stale About comment, `<dl>` contact semantics).
+3. Phase 3 wiring: `submitEnquiry`/Brevo (with the recorded no-`action`/`method` guard), product
+   links for every "Read more", catalogue-driven card data replacing the placeholders, settings-
+   driven contact values, `site.ts` env read via `src/lib/env.ts`.
