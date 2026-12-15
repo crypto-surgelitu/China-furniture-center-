@@ -281,6 +281,8 @@ No action exposes an enquiry list publicly. Admin reads go through `features/enq
 **Location:** `src/features/settings/actions.ts`
 **Authorisation:** `requireOwner()` (or `requireStaff()` if the owner later allows admins to edit).
 
+**Live table (2026-12-15):** `site_settings` — single row, integer `id = 1`, typed columns `address`, `phone`, `email`, `hours`, `whatsapp`. RLS: public select ("Public can read site settings"), staff update only ("Staff can modify site settings", `for update`); authenticated has no INSERT/DELETE grants. See `docs/DATABASE.md` §1b.
+
 ### `updateSiteSettings`
 
 **Input:**
@@ -392,6 +394,7 @@ All admin queries call `requireStaff()` before reading. RLS is the second line o
 | Surface | Proposed limit | Storage |
 |---|---|---|
 | Public enquiry action | 5 per 10 minutes per IP, plus a global backstop | Server-side limiter; edge rate limiting where available |
+| Public enquiry action (DB backstop, live 2026-12-15) | 5 per 10 minutes per canonical contact key | `check_enquiry_rate_limit()` trigger on `enquiries` — `contact_key` = last 9 phone digits (`+254`/leading-0 variants unify), one advisory lock on exactly that key; rejects junk contacts (<7 digits); raises `P0001` with a friendly message; email (3–254, format) and phone (7–30) checks at the DB. No IP storage |
 | Admin login | 5 failed attempts per 10 minutes per IP | Supabase Auth + server-side guard |
 | Upload route | 20 uploads per 10 minutes per staff user | Server-side limiter |
 

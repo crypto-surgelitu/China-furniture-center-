@@ -2,13 +2,13 @@
 
 Owner: backend agent (AGENTS.md Section 14). This is the schema contract for the catalogue and enquiry platform.
 
-Status: **Phase 1 applied on 2026-12-11.** The migration in Section 10 created `categories`, `products`, `enquiries` and `admin_users` (with helpers, triggers, RLS policies and grants) in the remote project. The remaining sections in this document are the Phase-2 design baseline — still proposals, not yet applied. Nothing beyond Section 1a is described as live.
+Status: **Phase 1 applied on 2026-12-11; Phase 3.1 applied on 2026-12-15.** The migrations in Section 10 created the live tables (Section 1a/1b). The remaining sections in this document are the design baseline — proposals refined where Phase 3.1 delivered a subset; nothing beyond Sections 1a and 1b is described as live.
 
 ---
 
 ## 1a. Phase 1 applied state (2026-12-11)
 
-Applied migration: `1796996240_phase1_core_schema` (remote version `20261211134011`). See `docs/DECISIONS.md` for the scoping decisions.
+Applied migrations: `1796996240_phase1_core_schema` (remote version `20261211134011`) and `1796997070_phase1_security_revoke_default_grants` (remote version `20261211135213`). See `docs/DECISIONS.md` for the scoping decisions.
 
 Live tables:
 
@@ -22,6 +22,22 @@ Live tables:
 Live functions/triggers: `set_updated_at()` trigger on all four tables; `security definer` stable `is_staff()` helper with pinned `search_path`.
 
 Security assessment follow-up (2026-12-11): the CRITICAL privilege-layer findings are **fixed** by migration `1796997070_phase1_security_revoke_default_grants` — platform default table privileges revoked from `anon`/`authenticated`, minimal re-grants applied (`select` categories/products; anonymous `insert` enquiries; staff `select`/`update` enquiries; staff `select` admin_users), default ACL reset for future tables created by the `postgres` role. Verified live: `TRUNCATE` and every non-design write now raise `42501` for the API roles. Remaining deferred hardening (H1/H2/M1–M4/L1–L4) is queued in `docs/TASKS.md` Section 7. Caveat: default ACLs of `supabase_admin` could not be altered from the MCP connection — every future migration must start with its own explicit `revoke all ... from anon, authenticated` for new tables.
+
+### 1b. Phase 3.1 applied state (2026-12-15)
+
+Applied migrations (owner directives recorded in `docs/DECISIONS.md`, 2026-12-15): `20261215093128_phase3_schema_extensions` (remote version `20261215093128`; local file renamed from `002_phase3_schema_extensions.sql` after the backend-auditor CRITICAL — the `002_` prefix sorted before the Phase-1 migrations), `20261215103000_phase3_audit_fixes` (remote version `20261215123654`), `20261215130000_phase3_rate_limit_phone_fix` (remote version `20261215123931`), `20261215140000_phase3_security_fixes` (remote version `20261215125538`). Seed executed from `supabase/seed.sql` the same day. Changes:
+
+- `categories` + `sort_order integer not null default 0 check (sort_order >= 0)`; + `parent_id` → `categories(id) on delete restrict` (two levels max, enforced by `prevent_category_cycle()`); indexes `categories_sort_order_idx`, `categories_parent_id_idx`.
+- `products` + `old_price numeric(14,2)` null (struck-through former price; check `old_price > price` when both present), `status text not null default 'draft'` check (`draft`, `published`) — backfilled from `is_published` and pinned by `check ((status = 'published') = is_published)`, `availability text` check (null or `in_stock`/`made_to_order`/`out_of_stock`), `specification jsonb` (object-type check), `sub_category_id` → `categories(id) on delete restrict` with `validate_product_subcategory()` guard; boundary length checks (name ≤200, description ≤10000, availability ≤60); check `deleted_at is null or is_published = false`. The public read policies key on `status = 'published' and deleted_at is null` (docs/DATABASE.md §3.2/§5); `is_published` is retained (no column dropped — owner constraint) and kept equal to `status` by the consistency check.
+- `product_images` (new): `id`, `product_id` → `products(id) on delete cascade`, `url` (1–500 trimmed), `sort_order`; unique `(product_id, url)`; index `(product_id, sort_order)`. RLS: public select for published/non-deleted products, staff all.
+- `enquiries` + `interest text`; boundary checks (name 1–120, message 1–3000, interest ≤200); normalised-contact composite/expression indexes for the rate-limit window.
+- `site_settings` (new): single row, integer `id = 1` (check), typed columns `address`, `phone`, `email`, `hours`, `whatsapp`, `created_at`, `updated_at` + trigger; length checks per column. RLS: public select ("Public can read site settings"); staff **update only** ("Staff can modify site settings", `for update to authenticated using/with check (is_staff())`); authenticated has **no INSERT/DELETE grants** — the single row is update-only. Public read of this table supersedes AGENTS.md §8 for this table only (owner decision — `docs/TASKS.md` §7); private values belong in a future staff-only `internal_settings` table.
+- `audit_log` (new): DATABASE.md §3.7 shape (`actor_id` → `admin_users(id)` set null, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, timestamps) + redacting `audit_table_change()` AFTER-trigger backstop on `categories`, `products`, `site_settings` (enquiries excluded — PII minimisation). **Redaction (security H1):** site_settings snapshots store only the changed column NAMES, never values; product/category snapshots exclude `description` and `specification`. RLS: staff select only. Grants: authenticated select only.
+- Enquiry rate limit: `check_enquiry_rate_limit()` trigger — 5 inserts per 10 minutes per canonical contact key (`enquiries.contact_key` generated column = last 9 phone digits, so `+254`/leading-0 variants unify), one `pg_advisory_xact_lock` on exactly that key (lock key ≡ count predicate), rejects contacts normalising to <7 digits (`P0001` "A valid phone number is required."), raises the friendly message "Too many enquiries. Please wait 10 minutes or contact us directly." on the 6th; forces `created_at := now()` (fixes the M1 spoofing finding). Enquiries contact checks: `email` null or 3–254 trimmed with format regex; `phone` trimmed 7–30.
+- Staff write policies (via `is_staff()`): categories insert/update/delete; products insert/update (no delete — soft delete only); product_images all; site_settings all (minus DELETE grant). Products staff select includes drafts.
+- `is_staff()` EXECUTE revoked from `public`/`anon`, re-granted to `authenticated` (H1 fix — policy expressions run with the caller's privileges).
+
+Phase-1 migrations are never edited; all Phase 3.1 migrations are append-only. RLS verification matrix and test outputs: `docs/TASKS.md` §7.
 
 Phase-2 proposals (not yet applied): `categories.parent_id` (sub-categories), `products.subcategory_id`, `short_description`, `offer_price`, `currency_code`, `price_on_request`, `availability`, `status` enum (Phase 1 uses `is_published boolean`; a Phase-2 migration will map or add the enum), `published_at`, specification fields, `product_images`, `site_settings`, `audit_log`, storage bucket and its policies. Phase-2 migrations are new appended files; the Phase-1 migration is never edited.
 
@@ -337,16 +353,19 @@ Object paths: `products/<product_id>/<uuid>.<ext>`. The database stores only the
 
 ## 5. RLS summary
 
-**Phase-1 applied matrix (live, 2026-12-11):**
+**Applied matrix (live, 2026-12-15 — Phase 1 + Phase 3.1):**
 
 | Table | Anonymous | Authenticated |
 |---|---|---|
-| `categories` | select (all rows) | select |
-| `products` | select published, not deleted | select published, not deleted |
-| `enquiries` | insert (`status = 'new'` enforced by `with check`) | select/update when `is_staff()` |
+| `categories` | select (all rows) | select; insert/update/delete when `is_staff()` |
+| `products` | select published, not deleted (via `status = 'published'`) | select published, not deleted + all rows when `is_staff()`; insert/update when `is_staff()` (no delete — soft delete only) |
+| `product_images` | select for published, non-deleted products (via joined `status`) | select; all writes when `is_staff()` |
+| `enquiries` | insert (`status = 'new'` enforced by `with check`; rate-limited by trigger) | select/update when `is_staff()` |
 | `admin_users` | none | select when `is_staff()` |
+| `site_settings` | select | update when `is_staff()` (no INSERT/DELETE grants — the single row is update-only) |
+| `audit_log` | none | select when `is_staff()` (writes via redacting trigger backstop only) |
 
-No table allows any other operation yet; product/category/admin writes and the owner/admin role split land in Phase 2. Smoke-tested via the Supabase MCP (see migration log note).
+No table allows any other operation; anon has no write grants on any table except the enquiry insert. The SQL tests in `supabase/tests/` must prove each row of this table (pgTAP suite pending local Supabase CLI; the matrix was verified manually via MCP role tests on 2026-12-15 — outputs in `docs/TASKS.md` §7).
 
 **Phase-2 target matrix (proposal):**
 
@@ -420,5 +439,9 @@ Pagination is server-side with `limit` and an offset or cursor. The public grid 
 |---|---|---|---|
 | 2026-12-11 | `1796996240_phase1_core_schema` | Yes — Supabase MCP `apply_migration` (remote version `20261211134011`) | 4 tables, `set_updated_at()` trigger, `is_staff()` helper, RLS policies, grants. RLS smoke-tested: anon sees categories + published products only, cannot select enquiries/admin_users, anon insert with `status='closed'` rejected (42501), rollback clean. |
 | 2026-12-11 | `1796997070_phase1_security_revoke_default_grants` | Yes — Supabase MCP `apply_migration` (remote version `20261211135213`) | Security remediation C1/C2 (owner-approved after the one-time assessment): revoked platform-default table privileges from `anon`/`authenticated`, minimal re-grants, default-ACL reset for role `postgres`. Verified: `TRUNCATE` and all non-design writes → `42501` for both API roles; anon brochure reads and enquiry insert still work. `supabase_admin` default ACLs not alterable from MCP — future migrations carry their own `revoke all`. |
+| 2026-12-15 | `20261215093128_phase3_schema_extensions` (local file renamed from `002_phase3_schema_extensions.sql` — backend-auditor CRITICAL C1: the `002_` prefix broke fresh-DB migration ordering) | Yes — Supabase MCP `apply_migration` (remote version `20261215093128`) | Phase 3.1 foundation per owner directives (DECISIONS.md 2026-12-15): categories.sort_order; products old_price/status/availability/specification/sub_category_id; `product_images`; enquiries.interest + rate-limit trigger + composite indexes; single-row `site_settings`; staff write policies; H1/M1 fixes. Seed executed same day (3/6/6/1 rows). Full verification battery in `docs/TASKS.md` §7. |
+| 2026-12-15 | `20261215103000_phase3_audit_fixes` | Yes — Supabase MCP `apply_migration` (remote version `20261215123654`) | Backend-auditor remediation (owner fix threshold: all CRITICAL/HIGH/MEDIUM fixed in-session): status vocabulary + NOT NULL, availability check, nav-slug fix (`home-furniture` → `home`), `audit_log` + write-audit triggers, site_settings policy TO/USING/WITH CHECK + delete-grant revoke, rate-limit normalisation + advisory locks, `categories.parent_id` + hierarchy guards, partial public indexes, site_settings.created_at, specification object check, soft-delete/publish check, boundary length checks. |
+| 2026-12-15 | `20261215130000_phase3_rate_limit_phone_fix` | Yes — Supabase MCP `apply_migration` (remote version `20261215123931`) | Completes M8: last-9-digit phone unification in the rate-limit window (`0712…` ≡ `+254712…`) + matching expression index. Verified: mixed-format email variants and country-code phone variants share one counter (6th insert → P0001). |
+| 2026-12-15 | `20261215140000_phase3_security_fixes` | Yes — Supabase MCP `apply_migration` (remote version `20261215125538`) | Security-risk-assessor remediation (owner fix threshold: all HIGH/MEDIUM fixed in-session): audit snapshot redaction (settings → changed column names only; products/categories without description/specification); `status`↔`is_published` consistency check + status-based public read policies; site_settings update-only (INSERT/DELETE grants revoked, policy narrowed to FOR UPDATE); enquiries email format + phone length checks; canonical `contact_key` generated column + single advisory lock + junk-phone rejection. All fixes re-verified by manual MCP tests. |
 
 Update this table in the same change that adds a migration. Never mark a migration applied without checking the project.
