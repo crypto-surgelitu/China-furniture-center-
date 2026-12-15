@@ -7,9 +7,25 @@ const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furni
  * pages, bottom-right, 56px, WhatsApp green, subtle shadow, pre-filled message.
  * `bg-whatsapp` is the token for #25D366 (DESIGN.md §3). The glyph is the
  * official WhatsApp mark (inline SVG; lucide ships no brand icons).
+ *
+ * Phase 3.2 (owner wiring): the number comes from the server-fetched
+ * site_settings (prop) with src/config/site.ts as the client fallback. When
+ * neither yields a usable number, the button is not rendered at all — no
+ * recipient-less wa.me links.
  */
-export function WhatsAppButton() {
-  const phoneNumber = siteConfig.contact.whatsapp.replace(/[^0-9]/g, "");
+export function WhatsAppButton({
+  whatsappNumber,
+}: {
+  whatsappNumber?: string | null;
+}) {
+  const raw =
+    typeof whatsappNumber === "string" && whatsappNumber.length > 0
+      ? whatsappNumber
+      : siteConfig.contact.whatsapp;
+  const phoneNumber = raw.replace(/[^0-9]/g, "");
+
+  if (phoneNumber.length === 0) return null;
+
   const href = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(ENQUIRY_MESSAGE)}`;
 
   return (

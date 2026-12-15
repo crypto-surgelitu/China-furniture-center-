@@ -1,19 +1,24 @@
 import { FadeRise } from "@/components/home/fade-rise";
 import { ProductCard } from "@/components/shared/ProductCard";
+import { getFeaturedProducts } from "@/features/products/queries";
+import { hasSupabase } from "@/lib/env";
+import { normalizePublicImagePath } from "@/lib/utils";
 
 /**
  * Home featured pieces — DESIGN.md §8 ("featured pieces", max 6–8) and §5
  * (product card: 4:5 image with a thin hairline, small uppercase category
  * label, serif name, price, "Read more" outline button). The card is an ivory
  * panel with a hairline border (owner card spec) so the taupe category label
- * meets WCAG AA (5.18:1 on ivory; taupe on the stone section is 4.46:1 —
- * frontend-auditor 2026-12-14). All values are the DESIGN.md §11 bracketed
- * placeholders until real catalogue data lands in Part 2b.
+ * meets WCAG AA (5.18:1 on ivory).
  *
- * Category labels are mapped to what each image actually shows — the Part-1
- * audit found the Stitch export's labels shifted one slot against the images
- * (sofa / dining table / bed → Home & Living; office chair / conference table
- * → Office; outdoor chair → Outdoor). Do not re-copy a shifted label.
+ * Phase 3.2 (owner wiring): the section reads the published FEATURED
+ * catalogue pieces (getFeaturedProducts — DESIGN.md §8 "featured pieces",
+ * max 6–8; the earlier owner note said getProducts().slice(0,6), superseded
+ * by the audit fix-threshold + DESIGN.md §8 semantics — recorded in
+ * docs/TASKS.md §7) and renders real names/prices/categories with "Read
+ * more" links. When the catalogue is unavailable (no Supabase env, empty
+ * table), it falls back to the previous static placeholder pieces so the
+ * screen never breaks.
  */
 
 type FeaturedPiece = {
@@ -22,7 +27,7 @@ type FeaturedPiece = {
   category: "Home & Living" | "Office" | "Outdoor";
 };
 
-const featuredPieces: readonly FeaturedPiece[] = [
+const fallbackPieces: readonly FeaturedPiece[] = [
   { image: "/images/featured-sofa.webp", alt: "Sofa", category: "Home & Living" },
   {
     image: "/images/featured-dining-table.webp",
@@ -47,7 +52,13 @@ const featuredPieces: readonly FeaturedPiece[] = [
   },
 ];
 
-export function FeaturedPieces() {
+export async function FeaturedPieces() {
+  const products = await getFeaturedProducts(6);
+  // Audit fix: distinguish "no backend configured" (static placeholder cards,
+  // as before) from a real, configured catalogue with no featured rows yet
+  // (a genuine empty state — never fake placeholder products).
+  const hasCatalogue = hasSupabase && products.length > 0;
+
   return (
     <section className="bg-secondary">
       <div className="mx-auto max-w-content px-6 py-16 md:py-24 lg:py-32">
@@ -56,17 +67,50 @@ export function FeaturedPieces() {
             Featured pieces
           </h2>
           <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {featuredPieces.map((piece) => (
-              <li key={piece.image}>
-                <ProductCard
-                  image={piece.image}
-                  alt={piece.alt}
-                  category={piece.category}
-                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                  titleAs="h3"
-                />
-              </li>
-            ))}
+            {hasCatalogue
+              ? products.map((product) => {
+                  const image = normalizePublicImagePath(
+                    product.images[0] ?? product.imageUrl ?? "",
+                  );
+                  return (
+                    <li key={product.id}>
+                      <ProductCard
+                        image={image}
+                        alt={product.name}
+                        category={product.categoryName ?? "Home Furniture"}
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        offer={product.oldPrice !== null}
+                        titleAs="h3"
+                        name={product.name}
+                        price={product.price}
+                        oldPrice={product.oldPrice}
+                        href={`/products/${product.slug}`}
+                      />
+                    </li>
+                  );
+                })
+              : hasSupabase
+                ? (
+                    <li className="col-span-full border border-border bg-background p-8 text-center sm:col-span-2 lg:col-span-3">
+                      <p className="font-heading text-2xl text-foreground">
+                        Featured pieces coming soon
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Explore the full collection in the meantime.
+                      </p>
+                    </li>
+                  )
+                : fallbackPieces.map((piece) => (
+                    <li key={piece.image}>
+                      <ProductCard
+                        image={piece.image}
+                        alt={piece.alt}
+                        category={piece.category}
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        titleAs="h3"
+                      />
+                    </li>
+                  ))}
           </ul>
         </FadeRise>
       </div>

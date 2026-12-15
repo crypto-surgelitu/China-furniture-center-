@@ -5,31 +5,33 @@ import { ArrowUpRight, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
+import type { SiteSettings } from "@/features/settings/types";
 
 /**
  * Contact showroom details — Stitch export (project 5487036220347946674, screen
  * dd947c6e346f4112b7d618349a8172f2): hairline-divided details list (with Lucide
  * icons per owner direction 2026-12-14), a full-width "Chat on WhatsApp" CTA and
  * the 4:3 map placeholder with the export's [MAP HERE] caption + "Get directions".
- * Values come from siteConfig.contact (currently the DESIGN.md §11 bracketed
- * placeholders; plain text like the Home/About contact strips — they become
- * tel:/mailto: links once Phase 3 settings supply real values). The WhatsApp href
- * uses the same pre-filled message and digit-strip as WhatsAppButton.tsx.
- * The map alt is the owner's neutral wording (2026-12-14) — the export's alt
- * asserted a Foshan, China location, which contradicts DESIGN.md §1a (Mombasa).
+ *
+ * Phase 3.2 (owner wiring): values come from the site_settings row passed as
+ * a prop (server-side fetch); src/config/site.ts remains the client fallback
+ * (DESIGN.md §11 placeholders until the owner supplies real business values,
+ * Phase 3.3). The WhatsApp href keeps the pre-filled message and digit-strip
+ * from WhatsAppButton.tsx.
  */
 
 const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furniture.";
 
-const details = [
-  { icon: MapPin, label: "Showroom address", value: siteConfig.contact.address },
-  { icon: Phone, label: "Phone", value: siteConfig.contact.phone },
-  { icon: Mail, label: "Email", value: siteConfig.contact.email },
-  { icon: Clock, label: "Opening hours", value: siteConfig.contact.hours },
-] as const;
+export function ContactInfo({ settings }: { settings?: SiteSettings | null }) {
+  const details = [
+    { icon: MapPin, label: "Showroom address", value: settings?.address || siteConfig.contact.address },
+    { icon: Phone, label: "Phone", value: settings?.phone || siteConfig.contact.phone },
+    { icon: Mail, label: "Email", value: settings?.email || siteConfig.contact.email },
+    { icon: Clock, label: "Opening hours", value: settings?.hours || siteConfig.contact.hours },
+  ] as const;
 
-export function ContactInfo() {
-  const phoneNumber = siteConfig.contact.whatsapp.replace(/[^0-9]/g, "");
+  const phoneNumber = (settings?.whatsapp ?? siteConfig.contact.whatsapp)
+    .replace(/[^0-9]/g, "");
   const whatsappHref = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(ENQUIRY_MESSAGE)}`;
 
   return (

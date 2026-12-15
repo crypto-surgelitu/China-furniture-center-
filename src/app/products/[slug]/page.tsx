@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { FadeRise } from "@/components/home/fade-rise";
 import { ProductDetails } from "@/components/product/ProductDetails";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductInfo } from "@/components/product/ProductInfo";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
+import { hasSupabase } from "@/lib/env";
+import { getSiteSettings } from "@/features/settings/queries";
+import {
+  getProductBySlug,
+  listPublishedSlugs,
+  listRelatedProducts,
+} from "@/features/products/queries";
 
 /**
  * Product Detail screen — DESIGN.md §8, built from the Stitch export (project
@@ -13,10 +21,11 @@ import { RelatedProducts } from "@/components/product/RelatedProducts";
  * like" row. Navbar, Footer and the floating WhatsApp button come from the root
  * layout (DESIGN.md §5a).
  *
- * Phase 2 is visual-only (owner 2026-12-14): every value is a DESIGN.md §11
- * placeholder and the [slug] param is deliberately not consumed — Phase 3
- * wires the catalogue lookup through the backend queries/schemas contract
- * (validated there) and product JSON-LD structured data in the SEO pass.
+ * Phase 3.2 (owner wiring): the [slug] param is validated through the backend
+ * query contract — getProductBySlug returns the published product or null
+ * (unknown slugs → notFound()). Name, category, price/old price, availability,
+ * description and specifications now render real catalogue data; the gallery
+ * images and product JSON-LD remain for a later pass (docs/TASKS.md §7).
  */
 
 export const metadata: Metadata = {
@@ -25,32 +34,63 @@ export const metadata: Metadata = {
     "Designed for quiet permanence, this piece balances architectural proportion with tactile warmth. Every curve is hand-tailored over a kiln-dried hardwood frame, offering deep, supportive seating suited to both private residences and executive lounges.",
 };
 
-// The route is dynamic by design (real slugs arrive in Phase 3). Phase 2
-// prerenders the owner's verify slug via generateStaticParams and opts the
-// segment into the documented blocking mode (`instant = false`) so unknown
-// slugs render per request: a prerendered shell cannot freeze the shared
-// Navbar's `usePathname()` for an unknown [slug] path (Next 16 cacheComponents,
-// blocking-prerender-client-hook), which failed the build's export step, and
-// `dynamic`/`dynamicParams` segment configs are rejected under cacheComponents.
-// Phase 3 replaces this with catalogue slugs from the backend queries contract.
+// The segment opts into the documented blocking mode (instant = false) so
+// unknown slugs render per request (Next 16 cacheComponents; the shared
+// Navbar's usePathname cannot freeze in the fallback shell — docs/TASKS.md
+// §7). generateStaticParams lists the published catalogue slugs.
 export const instant = false;
 
-export function generateStaticParams() {
-  return [{ slug: "sofa-test" }];
+export async function generateStaticParams() {
+  const slugs = await listPublishedSlugs();
+  return slugs.map((slug) => ({ slug }));
 }
 
-export default function ProductDetailPage() {
+type ProductPageProps = {
+  params: Promise<{ slug: string }>;
+};
+
+export default async function ProductDetailPage({ params }: ProductPageProps) {
+  const { slug } = await params;
+
+  // Without the Supabase environment the page keeps its Phase-2 placeholder
+  // rendering (the established fallback pattern); with it, unknown slugs 404.
+  if (!hasSupabase) {
+    return (
+      <main>
+        <div className="mx-auto max-w-content px-6 py-10 lg:py-16">
+          <FadeRise>
+            <ProductInfo>
+              <ProductGallery />
+            </ProductInfo>
+          </FadeRise>
+        </div>
+        <ProductDetails />
+        <RelatedProducts />
+      </main>
+    );
+  }
+
+  const settings = await getSiteSettings();
+  const product = await getProductBySlug(slug);
+
+  if (!product) notFound();
+
+  const related = await listRelatedProducts(product.categoryId, product.id, 4);
+
   return (
     <main>
       <div className="mx-auto max-w-content px-6 py-10 lg:py-16">
         <FadeRise>
-          <ProductInfo>
+          <ProductInfo
+            product={product}
+            whatsappNumber={settings?.whatsapp ?? null}
+          >
             <ProductGallery />
           </ProductInfo>
         </FadeRise>
       </div>
-      <ProductDetails />
-      <RelatedProducts />
+      <ProductDetails product={product} />
+      <RelatedProducts products={related} />
     </main>
   );
 }

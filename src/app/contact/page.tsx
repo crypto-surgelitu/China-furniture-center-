@@ -4,16 +4,21 @@ import { ContactHero } from "@/components/contact/ContactHero";
 import { ContactInfo } from "@/components/contact/ContactInfo";
 import { EnquiryForm } from "@/components/contact/EnquiryForm";
 import { FadeRise } from "@/components/home/fade-rise";
+import { getProductNames } from "@/features/products/queries";
+import { getSiteSettings } from "@/features/settings/queries";
 
 /**
  * Contact screen — DESIGN.md §8 ("showroom address, phone, email, opening
  * hours, map placeholder, enquiry form"), assembled in the Stitch export's
  * order (project 5487036220347946674, screen dd947c6e346f4112b7d618349a8172f2):
  * page header band → 2-column section (details + WhatsApp CTA + map | enquiry
- * form card). The form is VISUAL ONLY — Phase 3 wires it to submitEnquiry/Brevo
- * (docs/TASKS.md §6). Navbar, Footer and the floating WhatsApp button come from
- * the root layout (DESIGN.md §5a). This route resolves the "Plan Your Visit"
- * link shipped on the About screen (docs/TASKS.md §7).
+ * form card).
+ *
+ * Phase 3.2 (owner wiring): the page fetches the public site settings
+ * (server-side; src/config/site.ts stays the client fallback) and the
+ * published catalogue names for the enquiry form's product dropdown. The
+ * form now submits to the submitEnquiry server action. Navbar, Footer and
+ * the floating WhatsApp button come from the root layout (DESIGN.md §5a).
  */
 
 export const metadata: Metadata = {
@@ -21,7 +26,10 @@ export const metadata: Metadata = {
   description: "Visit our showroom, call us or send an enquiry.",
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const settings = await getSiteSettings();
+  const productNames = await getProductNames();
+
   return (
     <main>
       <ContactHero />
@@ -30,12 +38,12 @@ export default function ContactPage() {
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-5">
               <FadeRise>
-                <ContactInfo />
+                <ContactInfo settings={settings} />
               </FadeRise>
             </div>
             <div className="lg:col-span-6 lg:col-start-7">
               <FadeRise>
-                <EnquiryForm />
+                <EnquiryForm products={productNames} />
               </FadeRise>
             </div>
           </div>

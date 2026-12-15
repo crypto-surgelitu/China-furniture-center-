@@ -1,6 +1,8 @@
 import Image from "next/image";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { formatPrice } from "@/lib/format";
 
 /**
  * Shared product card — the single card implementation, extracted verbatim from
@@ -14,8 +16,11 @@ import { Button } from "@/components/ui/button";
  * Props preserve each call site's original behaviour exactly: `sizes` differs
  * per grid breakpoints (Home 640px, Collections 768px), and `titleAs` keeps the
  * original heading levels (h3 on Home, h2 in Collections) so each page's
- * accessibility outline is unchanged. Product values are the DESIGN.md §11
- * placeholders until the catalogue data lands (Phase 3).
+ * accessibility outline is unchanged.
+ *
+ * Phase 3.2: `name`, `price`, `oldPrice` and `href` carry real catalogue data;
+ * when absent the card keeps the DESIGN.md §11 placeholders and the inert
+ * button (the established fallback pattern).
  */
 
 type ProductCardProps = {
@@ -25,7 +30,14 @@ type ProductCardProps = {
   sizes: string;
   offer?: boolean;
   titleAs?: "h2" | "h3";
+  name?: string;
+  price?: number | null;
+  oldPrice?: number | null;
+  href?: string;
 };
+
+const PLACEHOLDER_NAME = "[PRODUCT NAME HERE]";
+const PLACEHOLDER_PRICE = "[PRICE HERE]";
 
 export function ProductCard({
   image,
@@ -34,17 +46,41 @@ export function ProductCard({
   sizes,
   offer = false,
   titleAs: Title = "h3",
+  name,
+  price,
+  oldPrice,
+  href,
 }: ProductCardProps) {
+  const priceText =
+    typeof price === "number"
+      ? formatPrice(price)
+      : name !== undefined
+        ? "Price on request"
+        : PLACEHOLDER_PRICE;
+  const oldPriceText =
+    typeof oldPrice === "number" ? formatPrice(oldPrice) : null;
+
   return (
     <article className="flex h-full flex-col border border-border bg-background">
       <div className="group relative aspect-[4/5] overflow-hidden">
-        <Image
-          src={image}
-          alt={alt}
-          fill
-          sizes={sizes}
-          className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
-        />
+        {image ? (
+          <Image
+            src={image}
+            alt={alt}
+            fill
+            sizes={sizes}
+            className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
+          />
+        ) : (
+          // A catalogue row without an image must never borrow another
+          // product's photo (audit fix): show a neutral token panel instead.
+          <div
+            aria-hidden="true"
+            className="flex size-full items-center justify-center bg-secondary text-xs font-medium uppercase tracking-label text-foreground"
+          >
+            No image
+          </div>
+        )}
         {offer ? (
           <span className="absolute top-3 left-3 border border-border bg-background/95 px-2.5 py-1 text-xs font-medium uppercase tracking-label text-primary">
             Offer
@@ -56,25 +92,34 @@ export function ProductCard({
           {category}
         </p>
         <Title className="font-heading text-2xl text-foreground">
-          [PRODUCT NAME HERE]
+          {name ?? PLACEHOLDER_NAME}
         </Title>
         <p className="flex items-baseline gap-3">
           <span className="font-body font-medium text-foreground">
-            [PRICE HERE]
+            {priceText}
           </span>
-          {offer ? (
+          {offer && oldPriceText ? (
             <span className="font-body text-sm text-muted-foreground line-through">
-              [OLD PRICE HERE]
+              {oldPriceText}
             </span>
           ) : null}
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
-        >
-          Read more
-        </Button>
+        {href ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
+            render={<Link href={href}>Read more</Link>}
+          />
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
+          >
+            Read more
+          </Button>
+        )}
       </div>
     </article>
   );

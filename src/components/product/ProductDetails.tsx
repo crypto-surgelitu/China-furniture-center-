@@ -1,27 +1,32 @@
 import Image from "next/image";
 
 import { FadeRise } from "@/components/home/fade-rise";
+import type { Product } from "@/features/products/types";
 
 /**
  * Product details — Stitch export (project 5487036220347946674, screen
  * f2f1022b58004413b1ab39a68cff7c50): the warm-stone band with the export's
- * stacked sections — "Craftsmanship & Details" (h2 + the export's two
- * description paragraphs) and "Specifications" (h3 + a hairline-divided
- * definition list of the five spec rows) — then the export's 2 lifestyle
- * photos in a 4:3 row. No tabs and no "Care Instructions" (owner 2026-12-14:
- * export sections only; that file name changed from ProductTabs.tsx for the
- * same reason). All copy is the export's own or DESIGN.md §11 placeholders.
- * Taupe-on-stone would be 4.46:1 (below WCAG AA), so the copy uses
- * text-foreground — the recorded contrast decision (docs/TASKS.md §7).
+ * stacked sections — "Craftsmanship & Details" (h2 + description) and
+ * "Specifications" (h3 + a hairline-divided definition list) — then the
+ * export's 2 lifestyle photos in a 4:3 row. No tabs and no "Care
+ * Instructions" (owner 2026-12-14: export sections only).
+ *
+ * Phase 3.2 (owner wiring): with a `product`, the first description paragraph
+ * and the specification rows render the real catalogue data (spec keys:
+ * dimensions, material, colour, seating_capacity, finish — null values drop
+ * their row). Without data the export copy and placeholder rows stay.
  */
 
-const specifications = [
-  "Dimensions",
-  "Material",
-  "Colour",
-  "Seating capacity",
-  "Finish",
+const SPEC_ROWS = [
+  { key: "dimensions", label: "Dimensions" },
+  { key: "material", label: "Material" },
+  { key: "colour", label: "Colour" },
+  { key: "seating_capacity", label: "Seating capacity" },
+  { key: "finish", label: "Finish" },
 ] as const;
+
+const FALLBACK_DESCRIPTION =
+  "Designed for quiet permanence, this piece balances architectural proportion with tactile warmth. Every curve is hand-tailored over a kiln-dried hardwood frame, offering deep, supportive seating suited to both private residences and executive lounges.";
 
 const lifestyleImages = [
   {
@@ -34,7 +39,14 @@ const lifestyleImages = [
   },
 ] as const;
 
-export function ProductDetails() {
+export function ProductDetails({ product }: { product?: Product | null }) {
+  const description =
+    product?.description && product.description.length > 0
+      ? product.description
+      : FALLBACK_DESCRIPTION;
+
+  const specValues = product?.specification ?? null;
+
   return (
     <section className="border-y border-border bg-secondary">
       <FadeRise>
@@ -42,14 +54,9 @@ export function ProductDetails() {
           <div className="mb-16 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6">
               <h2 className="mb-5 font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-                Craftsmanship & Details
+                Craftsmanship &amp; Details
               </h2>
-              <p className="mb-5 text-lg text-foreground">
-                Designed for quiet permanence, this piece balances architectural
-                proportion with tactile warmth. Every curve is hand-tailored over a
-                kiln-dried hardwood frame, offering deep, supportive seating suited
-                to both private residences and executive lounges.
-              </p>
+              <p className="mb-5 text-lg text-foreground">{description}</p>
               <p className="text-foreground">
                 Available in a curated selection of natural weaves and sustainably
                 sourced timber finishes. Our showroom specialists are available to
@@ -62,16 +69,26 @@ export function ProductDetails() {
                 Specifications
               </h3>
               <dl className="divide-y divide-border border-y border-border">
-                {specifications.map((label) => (
-                  <div key={label} className="grid grid-cols-2 gap-4 py-4">
-                    <dt className="text-xs font-medium uppercase tracking-label text-foreground">
-                      {label}
-                    </dt>
-                    <dd className="text-right font-body text-foreground">
-                      [VALUE HERE]
-                    </dd>
-                  </div>
-                ))}
+                {SPEC_ROWS.map((row) => {
+                  const value = specValues?.[row.key];
+                  const text =
+                    typeof value === "string" && value.length > 0
+                      ? value
+                      : typeof value === "number"
+                        ? String(value)
+                        : null;
+                  if (specValues !== null && text === null) return null;
+                  return (
+                    <div key={row.key} className="grid grid-cols-2 gap-4 py-4">
+                      <dt className="text-xs font-medium uppercase tracking-label text-foreground">
+                        {row.label}
+                      </dt>
+                      <dd className="text-right font-body text-foreground">
+                        {text ?? "[VALUE HERE]"}
+                      </dd>
+                    </div>
+                  );
+                })}
               </dl>
             </div>
           </div>

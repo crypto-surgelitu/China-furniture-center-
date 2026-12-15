@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { FadeRise } from "@/components/home/fade-rise";
 import { ProductCard } from "@/components/shared/ProductCard";
+import { normalizePublicImagePath } from "@/lib/utils";
+import type { Product } from "@/features/products/types";
 
 /**
  * Product detail "You may also like" row — Stitch export (project
@@ -9,9 +11,11 @@ import { ProductCard } from "@/components/shared/ProductCard";
  * 4-piece row below the details band, rendered on the SHARED ProductCard
  * (owner 2026-12-14: reuse the one card, no new variant). The export's dead
  * "View all" href="#" gets the real destination /collections (owner's
- * "export labels, real destinations" precedent). Category labels and alt
- * texts are the export's own; [PRODUCT NAME HERE]/[PRICE HERE] are DESIGN.md
- * §11 placeholders until the catalogue data lands (Phase 3).
+ * "export labels, real destinations" precedent).
+ *
+ * Phase 3.2 (owner wiring): the page passes the related catalogue pieces
+ * (same category, published) and each card renders real data with a "Read
+ * more" link. Without data the previous placeholder row stays intact.
  */
 
 const relatedPieces = [
@@ -33,7 +37,12 @@ const relatedPieces = [
   },
 ] as const;
 
-export function RelatedProducts() {
+export function RelatedProducts({ products }: { products?: Product[] }) {
+  // Audit fix: `undefined` = no backend configured (static placeholder row,
+  // as before); a real empty result hides the "You may also like" section
+  // rather than showing another product's stock photos.
+  if (products !== undefined && products.length === 0) return null;
+
   return (
     <section>
       <FadeRise>
@@ -50,17 +59,39 @@ export function RelatedProducts() {
             </Link>
           </div>
           <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {relatedPieces.map((piece) => (
-              <li key={piece.image}>
-                <ProductCard
-                  image={piece.image}
-                  alt={piece.alt}
-                  category="Home Furniture"
-                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-                  titleAs="h3"
-                />
-              </li>
-            ))}
+            {products !== undefined
+              ? products.map((product) => {
+                  const image = normalizePublicImagePath(
+                    product.images[0] ?? product.imageUrl ?? "",
+                  );
+                  return (
+                    <li key={product.id}>
+                      <ProductCard
+                        image={image}
+                        alt={product.name}
+                        category={product.categoryName ?? "Home Furniture"}
+                        sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                        offer={product.oldPrice !== null}
+                        titleAs="h3"
+                        name={product.name}
+                        price={product.price}
+                        oldPrice={product.oldPrice}
+                        href={`/products/${product.slug}`}
+                      />
+                    </li>
+                  );
+                })
+              : relatedPieces.map((piece) => (
+                  <li key={piece.image}>
+                    <ProductCard
+                      image={piece.image}
+                      alt={piece.alt}
+                      category="Home Furniture"
+                      sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                      titleAs="h3"
+                    />
+                  </li>
+                ))}
           </ul>
         </div>
       </FadeRise>

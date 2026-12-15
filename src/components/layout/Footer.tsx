@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 
 /**
  * Shared public footer — DESIGN.md §5 and §5a. Four-column structure, link
@@ -10,6 +11,11 @@ import { siteConfig } from "@/config/site";
  * so text uses text-foreground pending the token decision in docs/TASKS.md §7.
  * The legal row keeps 80px bottom padding so the floating WhatsApp button
  * never covers the social links (DESIGN.md §5).
+ *
+ * Phase 3.2 (owner wiring): the Contact column reads the public site_settings
+ * row server-side (this is a server component); src/config/site.ts stays the
+ * client fallback. Values are still the DESIGN.md §11 placeholders until the
+ * owner supplies real business details (Phase 3.3).
  */
 
 // "All Furniture" comes from the Stitch export; its route is screen 2 in docs/TASKS.md §2.
@@ -23,7 +29,8 @@ const companyLinks = siteConfig.navLinks.filter(
 
 const columnHeading = "text-xs font-medium uppercase tracking-label text-foreground";
 
-export function Footer() {
+export async function Footer() {
+  const settings = await getSiteSettings();
   return (
     <footer className="w-full border-t border-border bg-secondary text-foreground">
       <div className="mx-auto grid max-w-content grid-cols-1 gap-8 px-6 py-12 md:grid-cols-4">
@@ -75,10 +82,10 @@ export function Footer() {
         <div className="space-y-3">
           <h2 className={columnHeading}>Contact</h2>
           <address className="space-y-2 text-sm not-italic">
-            <p>{siteConfig.contact.address}</p>
-            <p>{siteConfig.contact.phone}</p>
-            <p>{siteConfig.contact.email}</p>
-            <p>{siteConfig.contact.hours}</p>
+            <p>{settings?.address || siteConfig.contact.address}</p>
+            <p>{settings?.phone || siteConfig.contact.phone}</p>
+            <p>{settings?.email || siteConfig.contact.email}</p>
+            <p>{settings?.hours || siteConfig.contact.hours}</p>
           </address>
         </div>
       </div>

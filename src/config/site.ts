@@ -1,4 +1,9 @@
+import { env } from "@/lib/env";
+
 export const siteConfig = {
+  // Client-safe fallback. Server components override these values via props
+  // fetched from site_settings (Phase 3.2 wiring); the bracketed placeholders
+  // remain until the owner supplies real business values (Phase 3.3).
   name: "Foshan Furniture Industry Limited",
   description: "A luxury, editorial, enquiry-led furniture catalogue.",
   url: "http://localhost:3000",
@@ -17,10 +22,11 @@ export const siteConfig = {
     phone: "[PHONE HERE]",
     email: "[EMAIL HERE]",
     // Owner sets NEXT_PUBLIC_WHATSAPP_NUMBER (digits only, E.164) before launch.
-    // Falls back to the DESIGN.md §11 placeholder so the build never breaks
-    // while the number is still pending; WhatsAppButton strips non-digits, so
-    // the placeholder yields a valid wa.me share link rather than a broken href.
-    whatsapp: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "[WHATSAPP HERE]",
+    // Read through src/lib/env.ts (AGENTS.md §7); falls back to the DESIGN.md
+    // §11 placeholder so the build never breaks while the number is still
+    // pending. WhatsAppButton strips non-digits, so the placeholder yields a
+    // valid wa.me share link rather than a broken href.
+    whatsapp: env.NEXT_PUBLIC_WHATSAPP_NUMBER || "[WHATSAPP HERE]",
     hours: "[HOURS HERE]",
   },
   socials: {

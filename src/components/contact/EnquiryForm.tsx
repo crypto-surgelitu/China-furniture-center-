@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,17 +14,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { submitEnquiry } from "@/features/enquiries/actions";
 
 /**
  * Contact enquiry form — Stitch export (project 5487036220347946674, screen
- * dd947c6e346f4112b7d618349a8172f2), VISUAL ONLY (owner instruction 2026-12-14):
- * all 7 export controls are standard HTML/shadcn inputs with NO validation logic
- * (no react-hook-form, no zod, no required rules) and NO submission handling —
- * the submit button itself calls preventDefault() and shows a temporary alert
- * ("Enquiry system launching soon."), which Phase 3 replaces with the real
- * submitEnquiry/Brevo wiring. Owner decisions 2026-12-14: "Product of interest"
- * is a dropdown instead of the export's text input; the phone placeholder avoids
- * the export's +86 hint. Copy, labels and placeholders are the export's own.
+ * dd947c6e346f4112b7d618349a8172f2).
+ *
+ * Phase 3.2 (owner wiring): the form submits to the submitEnquiry server
+ * action (Zod-validated, rate-limited, Brevo emails best-effort) with
+ * loading/error states; on success the visitor is redirected to
+ * /enquiry-confirmation. Field errors come back per-field; a honeypot field
+ * stays empty for humans. "Product of interest" options are the published
+ * catalogue rows ({ id, name }) passed from the Contact page — the selected
+ * id is submitted as productId so enquiries carry a real product reference.
  */
 
 const INTEREST_OPTIONS = [
@@ -34,25 +37,61 @@ const INTEREST_OPTIONS = [
   "General Enquiry",
 ] as const;
 
-const NOTICE = "Enquiry system launching soon.";
+const NO_PRODUCT = "__no_product__";
 
-export function EnquiryForm() {
-  const [notice, setNotice] = useState<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+export function EnquiryForm({
+  products,
+}: {
+  products?: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]> | null>(
+    null,
+  );
+  const [interest, setInterest] = useState<string>(INTEREST_OPTIONS[4]);
+  const [product, setProduct] = useState<string>(NO_PRODUCT);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  // The button cancels the form's native submit (Enter acts as a button click);
-  // there is no submission logic beyond this.
-  function handleSubmit(event: MouseEvent<HTMLButtonElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(NOTICE);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setNotice(null), 5000);
+    if (pending) return;
+
+    setErrorMessage(null);
+    setFieldErrors(null);
+    setPending(true);
+
+    const form = new FormData(event.currentTarget);
+
+    try {
+      const result = await submitEnquiry({
+        name: String(form.get("full_name") ?? ""),
+        phone: String(form.get("phone_number") ?? ""),
+        email: String(form.get("email") ?? ""),
+        message: String(form.get("message") ?? ""),
+        interest:
+          product !== NO_PRODUCT
+            ? products?.find((p) => p.id === product)?.name ?? interest
+            : interest,
+        productId:
+          product !== NO_PRODUCT ? product : undefined,
+        website: String(form.get("website") ?? ""),
+      });
+
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        setFieldErrors(result.error.fieldErrors ?? null);
+        setPending(false);
+        return;
+      }
+
+      router.push("/enquiry-confirmation");
+    } catch {
+      setErrorMessage(
+        "Your enquiry could not be sent. Please try again shortly.",
+      );
+      setPending(false);
+    }
   }
 
   return (
@@ -63,7 +102,13 @@ export function EnquiryForm() {
       <p className="mb-8 text-sm text-foreground">
         Our showroom specialists will respond within one business day.
       </p>
-      <form className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Honeypot: humans never see or fill this field (docs/API.md §3). */}
+        <div className="hidden" aria-hidden="true">
+          <label htmlFor="website">Website</label>
+          <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+        </div>
+
         <div>
           <label
             htmlFor="full-name"
@@ -76,8 +121,15 @@ export function EnquiryForm() {
             name="full_name"
             type="text"
             placeholder="Enter your full name"
+            required
+            aria-invalid={Boolean(fieldErrors?.name?.length)}
             className="min-h-11 bg-background"
           />
+          {fieldErrors?.name ? (
+            <p role="alert" className="mt-1.5 text-sm text-primary">
+              {fieldErrors.name[0]}
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -92,11 +144,18 @@ export function EnquiryForm() {
             name="phone_number"
             type="tel"
             placeholder="+254 XXX XXX XXX"
+            required
+            aria-invalid={Boolean(fieldErrors?.phone?.length)}
             className="min-h-11 bg-background"
           />
           <p className="mt-1.5 text-sm text-foreground">
             Include country code for WhatsApp or international callbacks.
           </p>
+          {fieldErrors?.phone ? (
+            <p role="alert" className="mt-1.5 text-sm text-primary">
+              {fieldErrors.phone[0]}
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -111,15 +170,24 @@ export function EnquiryForm() {
             name="email"
             type="email"
             placeholder="you@example.com"
+            aria-invalid={Boolean(fieldErrors?.email?.length)}
             className="min-h-11 bg-background"
           />
+          {fieldErrors?.email ? (
+            <p role="alert" className="mt-1.5 text-sm text-primary">
+              {fieldErrors.email[0]}
+            </p>
+          ) : null}
         </div>
 
         <div>
           <span className="mb-2 block text-xs font-medium uppercase tracking-label text-foreground">
             I am interested in
           </span>
-          <Select defaultValue={INTEREST_OPTIONS[0]}>
+          <Select
+            value={interest}
+            onValueChange={(value) => setInterest(value ?? INTEREST_OPTIONS[4])}
+          >
             <SelectTrigger className="min-h-11 w-full bg-background" aria-label="I am interested in">
               <SelectValue />
             </SelectTrigger>
@@ -137,7 +205,10 @@ export function EnquiryForm() {
           <span className="mb-2 block text-xs font-medium uppercase tracking-label text-foreground">
             Product of interest <span className="font-normal">(optional)</span>
           </span>
-          <Select>
+          <Select
+            value={product}
+            onValueChange={(value) => setProduct(value ?? NO_PRODUCT)}
+          >
             <SelectTrigger
               className="min-h-11 w-full bg-background"
               aria-label="Product of interest"
@@ -145,9 +216,11 @@ export function EnquiryForm() {
               <SelectValue placeholder="Select a product (optional)" />
             </SelectTrigger>
             <SelectContent>
-              {/* MOCK option: replaced by real catalogue data when the products
-                  contract lands (Phase 3) — DESIGN.md §11 placeholder until then */}
-              <SelectItem value="placeholder-product">[PRODUCT NAME HERE]</SelectItem>
+              {(products ?? []).map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -163,9 +236,16 @@ export function EnquiryForm() {
             id="message"
             name="message"
             rows={4}
+            required
             placeholder="Tell us about your space, preferred materials, or timeline..."
+            aria-invalid={Boolean(fieldErrors?.message?.length)}
             className="bg-background"
           />
+          {fieldErrors?.message ? (
+            <p role="alert" className="mt-1.5 text-sm text-primary">
+              {fieldErrors.message[0]}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex items-start gap-3">
@@ -173,6 +253,7 @@ export function EnquiryForm() {
             id="consent"
             name="consent"
             type="checkbox"
+            required
             className="mt-1 size-5 shrink-0 accent-primary"
           />
           <label htmlFor="consent" className="text-sm text-foreground">
@@ -182,15 +263,15 @@ export function EnquiryForm() {
 
         <Button
           type="submit"
-          onClick={handleSubmit}
+          disabled={pending}
           className="min-h-11 w-full text-xs font-medium uppercase tracking-label"
         >
-          Send enquiry
+          {pending ? "Sending…" : "Send enquiry"}
         </Button>
 
-        {notice ? (
-          <div role="status" className="rounded-lg border border-border bg-background p-4 text-sm text-foreground">
-            {notice}
+        {errorMessage ? (
+          <div role="alert" className="rounded-lg border border-border bg-background p-4 text-sm text-foreground">
+            {errorMessage}
           </div>
         ) : null}
       </form>

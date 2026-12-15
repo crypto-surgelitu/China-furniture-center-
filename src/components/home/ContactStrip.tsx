@@ -1,22 +1,28 @@
 import { FadeRise } from "@/components/home/fade-rise";
 import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 
 /**
  * Home showroom and contact strip — DESIGN.md §8 ("showroom and contact
- * strip"). Values come from siteConfig.contact and are still the DESIGN.md §11
- * bracketed placeholders; the layout mirrors the footer's plain-text contact
- * block (no tel:/mailto: links while the values are placeholders). Labels use
- * the DESIGN.md §4 small uppercase pattern.
+ * strip").
+ *
+ * Phase 3.2 (owner wiring): values come from the public site_settings row
+ * (server-side fetch); src/config/site.ts stays the client fallback. Values
+ * remain the DESIGN.md §11 placeholders until the owner supplies real
+ * business details (Phase 3.3). Labels use the DESIGN.md §4 small uppercase
+ * pattern.
  */
 
-const contactItems = [
-  { label: "Address", value: siteConfig.contact.address },
-  { label: "Phone", value: siteConfig.contact.phone },
-  { label: "Email", value: siteConfig.contact.email },
-  { label: "Opening hours", value: siteConfig.contact.hours },
-] as const;
+export async function ContactStrip() {
+  const settings = await getSiteSettings();
 
-export function ContactStrip() {
+  const contactItems = [
+    { label: "Address", value: settings?.address || siteConfig.contact.address },
+    { label: "Phone", value: settings?.phone || siteConfig.contact.phone },
+    { label: "Email", value: settings?.email || siteConfig.contact.email },
+    { label: "Opening hours", value: settings?.hours || siteConfig.contact.hours },
+  ] as const;
+
   return (
     <section className="border-t border-border bg-background">
       <div className="mx-auto max-w-content px-6 py-16 md:py-24 lg:py-32">

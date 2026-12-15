@@ -2,14 +2,14 @@
 
 Owner: backend agent (AGENTS.md Section 14). This is the contract for the catalogue, the admin panel and transactional email.
 
-Status: **design, not implemented.** No server actions or route handlers exist yet. Keep this file and `docs/DATABASE.md` in sync with every change.
+Status: *implemented for the Phase 3.2 surfaces (see the contract table in §14). Server actions live in `src/features/<domain>/actions.ts`, auth in `src/server/auth-actions.ts`, the webhook in `src/app/api/brevo-webhook/route.ts`.* Keep this file and `docs/DATABASE.md` in sync with every change.
 
 ---
 
 ## 1. Conventions
 
 - **Server Actions** are used for app mutations: enquiry submission, staff login/logout, product and category changes, enquiry status changes and settings updates.
-- **Route Handlers** are used only for multipart uploads and the health check. Brevo is called from server code, never from the browser.
+- **Route Handlers** are used only for webhooks and future multipart uploads / health check (only the Brevo webhook exists in Phase 3.2). Brevo sends are called from server code, never from the browser.
 - Every input is validated with Zod at the server boundary, even when the client already validated it.
 - Every admin action calls `requireStaff()` or `requireOwner()` itself. Middleware is not an authorisation check.
 - Every action returns the same typed result:
@@ -58,33 +58,40 @@ type ActionResult<T> =
 **Location:** `src/features/enquiries/actions.ts`
 **Called from:** Contact form and Product Detail enquiry form.
 
-**Input (Zod):**
+**Input (Zod — `src/features/enquiries/schemas.ts`, `enquiryInputSchema`):**
 
 ```ts
-const enquirySchema = z.object({
+const optionalEmail = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z.email().min(3).max(254).nullable().optional(),
+);
+
+const enquiryInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   phone: z.string().trim().min(7).max(30),
-  email: z.string().trim().email().max(254).optional().or(z.literal("")),
+  email: optionalEmail,
   message: z.string().trim().min(1).max(3000),
-  productId: z.string().uuid().optional(),
+  interest: z.string().trim().max(200).nullable().optional(),
+  productId: z.uuid().optional(),
   website: z.string().max(0).optional(), // honeypot; must stay empty
-  turnstileToken: z.string().optional(),
 });
 ```
 
-**Result:** `ActionResult<{ enquiryId: string }>`
+Turnstile validation is **not** implemented yet (Turnstile is deferred to the hardening pass — docs/DECISIONS.md).
+
+**Result:** `ActionResult<{ enquiryId: string | null }>` (null only for the honeypot path, which silently pretends success).
 
 **Sequence:**
 
-1. Rate limit by IP (for example 5 submissions per 10 minutes) and check the honeypot.
-2. Verify Turnstile server-side when it is enabled.
-3. Validate the input and confirm the product is published when `productId` is present.
-4. Insert the enquiry with `status = 'new'`.
-5. Call `sendEnquiryEmails(enquiry)` inside a defensive `try/catch`.
-6. Revalidate the admin enquiry tag.
-7. Return `{ ok: true, data: { enquiryId } }`; the page redirects to `/enquiry/confirmation`.
+1. Honeypot check (`website` must stay empty) — bots get a silent success.
+2. Validate the input with the enquiry Zod schema (name 1–120, phone 7–30, optional email 3–254 format, message 1–3000, optional interest ≤200, optional productId uuid).
+3. Confirm the product is published when `productId` is present.
+4. Insert through the `insert_enquiry()` security-definer RPC: forces `status = 'new'`, verifies the product reference, applies the rate-limit trigger (5 per 10 minutes per canonical phone key **and** per normalised email — see §12), and writes the redacted audit row in one transaction (anon has no SELECT grant on enquiries, so a plain insert cannot return the id).
+5. Call `sendEnquiryEmails(enquiry, settings)` inside a defensive `try/catch`; a mail failure never fails the enquiry. When Brevo returned a messageId and the service-role key is configured, record `enquiry.email.sent` via `record_enquiry_event()`.
+6. Invalidate the `admin-enquiries` tag.
+7. Return `{ ok: true, data: { enquiryId } }`; the page redirects to `/enquiry-confirmation`.
 
-**Errors:** `VALIDATION`, `RATE_LIMITED`, `CAPTCHA_FAILED`, `NOT_FOUND` (unknown product), `INTERNAL`.
+**Errors:** `VALIDATION`, `RATE_LIMITED`, `NOT_FOUND` (unknown product), `INTERNAL`.
 
 The action never returns the submitted name, phone, email or message in the response.
 
@@ -94,126 +101,96 @@ The action never returns the submitted name, phone, email or message in the resp
 
 ### `signIn`
 
-**Location:** `src/server/auth/actions.ts`
+**Location:** `src/server/auth-actions.ts`
 **Input:** `{ email: string; password: string }`
-**Result:** `ActionResult<{ redirectTo: string }>`
+**Result:** `ActionResult<{ redirectTo: string }>` (declared type; on success the action calls `redirect("/admin/dashboard")` and never returns).
 
-- Calls Supabase Auth with the server client.
+- Calls Supabase Auth with the server client; sessions persist in httpOnly, SameSite=lax cookies (@supabase/ssr).
+- Enforces MFA: a password-only (AAL1) session is signed out and rejected; the session must also map to an active `admin_users` row.
 - One generic message for every failure mode; no account enumeration.
-- On success, redirects to `/admin` (or a safe `next` path).
+- On success, redirects to `/admin/dashboard`.
 - Never logs the password or the full email.
 
 ### `signOut`
 
-**Location:** `src/server/auth/actions.ts`
+**Location:** `src/server/auth-actions.ts`
 **Input:** none
-**Result:** `ActionResult<null>`
 
 - Clears the Supabase session and redirects to `/admin/login`.
 
-Middleware refreshes sessions and redirects unauthenticated `/admin/*` requests to `/admin/login`. Every admin action still calls `requireStaff()`.
+The proxy (`src/proxy.ts`) refreshes sessions and redirects unauthenticated `/admin/*` requests to `/admin/login`. Every admin action and page still calls `requireStaff()` (which also enforces AAL2 MFA).
 
 ---
 
 ## 5. Product actions
 
-**Location:** `src/features/products/actions.ts`
-**Authorisation:** `requireStaff()` for all; soft delete is staff.
+**Location:** `src/features/products/actions.ts` (schemas in `src/features/products/schemas.ts`).
+**Authorisation:** `requireStaff()` is the first check inside every action (the audit-mandated AAL2 guard). Writes use the staff session client, so RLS staff policies and the write-audit trigger (attribution) remain in force.
 
-### `createProduct`
-
-**Input:**
+**Schemas (live):**
 
 ```ts
 const productInputSchema = z.object({
-  name: z.string().trim().min(1).max(160),
+  name: z.string().trim().min(1).max(200),
   slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180),
-  categoryId: z.string().uuid(),
-  subcategoryId: z.string().uuid().optional(),
-  shortDescription: z.string().trim().min(1).max(280),
-  description: z.string().trim().min(1).max(10_000),
-  priceOnRequest: z.boolean(),
-  price: z.number().nonnegative().optional(),
-  offerPrice: z.number().positive().optional(),
-  availability: z.enum(["in_stock", "made_to_order", "out_of_stock"]),
-  featured: z.boolean().default(false),
-  status: z.enum(["draft", "published"]).default("draft"),
-  dimensions: z.string().trim().max(200).optional(),
-  material: z.string().trim().max(200).optional(),
-  colour: z.string().trim().max(120).optional(),
-  seatingCapacity: z.string().trim().max(80).optional(),
-  finish: z.string().trim().max(120).optional(),
-  images: z.array(z.object({
-    storagePath: z.string().min(1),
-    altText: z.string().trim().min(1).max(200),
-    isCover: z.boolean().default(false),
-  })).max(8),
+  categoryId: z.uuid(),
+  subCategoryId: z.uuid().nullable().optional(),
+  // numeric(14,2); "" / null = no price ("Price on request" on the public site)
+  price: nullablePrice.optional(),
+  oldPrice: nullablePrice.optional(),
+  description: z.string().trim().max(10000).nullable().optional(),
+  imageUrl: z.string().trim().max(500).nullable().optional(),
+  specification: z.record(z.string(), z.unknown()).nullable().optional(),
+  availability: z.enum(["in_stock", "made_to_order", "out_of_stock"]).nullable().optional(),
+  featured: z.boolean().optional(),
+  status: z.enum(["draft", "published"]).optional(),
 });
 ```
 
+`nullablePrice` coerces `""`/`null` to `null`, enforces `>= 0`, `<= 999999999999.99` and at most two decimal places. Both create and update refine `oldPrice > price` when both are present; `updateProduct` additionally validates the merged pair against the stored row (`validateMergedPrice`).
+
+### `createProduct(input)`
+
 **Result:** `ActionResult<{ productId: string; slug: string }>`
 
-**Rules:**
+- Inserts through the session client (`is_published` derived from `status`); default status `draft`, default `featured` false.
+- Error mapping: `23505` → `CONFLICT` (duplicate slug), `23503` → `NOT_FOUND` (category), `23514`/`22003`/`P0001` → `VALIDATION`, anything else → `INTERNAL`.
+- Invalidates the `products`, `categories` and `admin-products` cache tags.
 
-- `priceOnRequest = true` requires `price` and `offerPrice` to be absent.
-- `offerPrice` must be lower than `price`.
-- `status = 'published'` requires at least one image.
-- Slug is unique among non-deleted products.
-- Product, images, cover flag and audit entry are written in one RPC/transaction.
-- Revalidates `products`, `product:<slug>`, `categories`, `admin-products`.
+### `updateProduct(input)`
 
-**Errors:** `VALIDATION`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND` (category), `CONFLICT` (slug), `INTERNAL`.
+`updateProductInputSchema` = `productId` (uuid) plus every create field optional. Cannot edit a soft-deleted product (`CONFLICT`); missing row → `NOT_FOUND`; merged price invariant → `VALIDATION` with `fieldErrors.oldPrice`. Invalidates the same tags.
 
-### `updateProduct`
+### `deleteProduct(productId: string)`
 
-Same input shape plus `productId`. Cannot change a soft-deleted product. Publishing sets `published_at` once; unpublishing keeps the original timestamp for history. Revalidates the old and new slug tags.
-
-### `deleteProduct`
-
-**Input:** `{ productId: string }`
 **Result:** `ActionResult<null>`
 
-- Sets `status = 'draft'`, `deleted_at = now()` and removes the product from public queries.
-- Never deletes the row; enquiries keep their reference.
-- Removes product images through the storage flow after the database write (or marks them for cleanup).
-- Writes an audit entry.
+- Soft delete only: sets `status = 'draft'`, `is_published = false`, `deleted_at = now()`. Enquiries keep their reference.
+- `NOT_FOUND` when the row does not exist. No hard delete exists.
+- Invalidates `products`, `categories`, `admin-products`.
 
-### `setProductStatus`
+### `setProductStatus(productId: string, status: "draft" | "published")`
 
-**Input:** `{ productId: string; status: "draft" | "published" }`
 **Result:** `ActionResult<{ status: string }>`
 
-- Publishing requires at least one image.
-- Revalidates public product tags.
+- `productStatusInputSchema` validates both arguments; sets `status` and `is_published` together.
+- A soft-deleted product is rejected with `CONFLICT`; missing row → `NOT_FOUND`. Invalidates `products`, `admin-products`.
 
-### `toggleFeatured`
+### `toggleFeatured(productId: string, featured: boolean)`
 
-**Input:** `{ productId: string; featured: boolean }`
 **Result:** `ActionResult<{ featured: boolean }>`
 
-- Used by the Products List and Add/Edit screen.
+- `toggleFeaturedInputSchema` validates both arguments; soft-deleted product → `CONFLICT`. Invalidates `products`, `admin-products`.
 
-### `bulkDeleteProducts`
-
-**Input:** `{ productIds: string[] }` (1–50)
-**Result:** `ActionResult<{ deleted: number }>`
-
-- Soft-deletes only; the confirm dialog names the count and asks for confirmation.
-- Writes one audit entry per product.
-
-### `removeProductImage`
-
-**Input:** `{ imageId: string }`
-**Result:** `ActionResult<null>`
-
-- Deletes the image row and the storage object after the staff check.
-- If it was the cover, the first remaining image becomes the cover.
+**Not implemented in Phase 3.2:** `bulkDeleteProducts`, `removeProductImage`, and the `product_images` write flow (the table and public read query exist; the admin uploader route is a later task). Publishing does not yet require an image at the action layer — `imageUrl` and `product_images` are optional.
 
 ---
 
 ## 6. Category actions
 
-**Location:** `src/features/categories/actions.ts`
+**Status: proposed — NOT implemented in Phase 3.2.** Public reads live in `src/features/categories/queries.ts` (`getCategories()`, `listCategoriesWithChildren()`). The signatures below remain the design contract for the next backend task.
+
+**Location (planned):** `src/features/categories/actions.ts`
 **Authorisation:** `requireStaff()`.
 
 ### `createCategory`
@@ -263,52 +240,94 @@ Same shape plus `categoryId`. Renaming does not change the slug unless `slug` is
 **Location:** `src/features/enquiries/actions.ts`
 **Authorisation:** `requireStaff()`.
 
-### `updateEnquiryStatus`
+### `updateEnquiryStatus(enquiryId: string, status: "new" | "contacted" | "closed")`
 
-**Input:** `{ enquiryId: string; status: "new" | "contacted" | "closed" }`
 **Result:** `ActionResult<{ status: string }>`
 
-- Writes the status and an audit entry in one transaction.
-- Revalidates the admin enquiry list.
+- `requireStaff()` first; arguments validated with Zod (`enquiryId` uuid, status enum).
+- Updates through the staff session client (RLS staff policy is the backstop).
+- The audit row is written in the same transaction by the DB trigger `audit_enquiry_status_changes` — actor from `auth.uid()`, before/after `status` only (no contact data). There is no separate audit call in the action.
+- `NOT_FOUND` when the enquiry does not exist; `INTERNAL` otherwise. Invalidates the `admin-enquiries` tag.
 - Does not send an automatic customer email; staff contact the visitor directly.
 
-No action exposes an enquiry list publicly. Admin reads go through `features/enquiries/queries.ts` with the staff session.
+No action exposes an enquiry list publicly. Admin reads go through `src/features/enquiries/queries.ts` (`listAdminEnquiries({ status?, limit? })`), which calls `requireStaff()` first and returns `[]` for non-staff; the session client + RLS are the second line of defence.
+
+Email delivery events (`enquiries.email_status`) are written by the Brevo webhook (§9) and `submitEnquiry` only; they never change the workflow status.
 
 ---
 
 ## 8. Settings action
 
 **Location:** `src/features/settings/actions.ts`
-**Authorisation:** `requireOwner()` (or `requireStaff()` if the owner later allows admins to edit).
+**Authorisation:** `requireStaff()` (live); the owner-only restriction is a later `is_owner()` pass.
 
 **Live table (2026-12-15):** `site_settings` — single row, integer `id = 1`, typed columns `address`, `phone`, `email`, `hours`, `whatsapp`. RLS: public select ("Public can read site settings"), staff update only ("Staff can modify site settings", `for update`); authenticated has no INSERT/DELETE grants. See `docs/DATABASE.md` §1b.
 
 ### `updateSiteSettings`
 
-**Input:**
+**Authorisation (live):** `requireStaff()` — the owner-only restriction is not yet enforced in the action; the live RLS policy allows any active staff row to update `site_settings`. Revisit with `is_owner()` in a later pass.
+
+**Input (`siteSettingsSchema` — `src/features/settings/schemas.ts`):**
 
 ```ts
-const settingsSchema = z.object({
-  whatsappNumber: z.string().trim().max(30).optional(),
-  phone: z.string().trim().max(30).optional(),
-  email: z.string().trim().email().max(254).optional().or(z.literal("")),
-  address: z.string().trim().max(300).optional(),
-  openingHours: z.string().trim().max(500).optional(),
+const siteSettingsSchema = z.object({
+  address: z.string().trim().max(300).nullable().optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
+  email: z.email().max(254).nullable().optional(), // "" preprocesses to null
+  hours: z.string().trim().max(500).nullable().optional(),
+  whatsapp: z.string().trim().max(30).nullable().optional(),
 });
 ```
 
 **Result:** `ActionResult<null>`
 
-- Updates the single `site_settings` row, sets `updated_by` and writes an audit entry.
-- Revalidates `settings` so the footer and Contact page refresh.
+- Updates the single `site_settings` row (`id = 1`), setting only the supplied fields.
+- Missing row → `NOT_FOUND`; DB errors → `INTERNAL`; invalid input → `VALIDATION` with field errors.
+- The redacted `site_settings.update` audit row (changed column names only) is written by the DB write-audit trigger in the same transaction. The live table has no `updated_by` column.
+- Revalidates the `settings` tag so the footer and Contact page refresh.
 - Empty values remain empty; the UI renders the bracketed placeholders from `src/config/site.ts`.
 
 ---
 
 ## 9. Route handlers
 
+### `POST /api/brevo-webhook`
+
+**Implemented** (`src/app/api/brevo-webhook/route.ts`).
+**Purpose:** receive Brevo transactional-email events (delivery, bounce, spam, engagement).
+
+**Auth (layered, in order):**
+
+1. **IP allowlist** against the official Brevo webhook ingress ranges (default `1.179.112.0/20,172.246.240.0/20`, env-overridable via `BREVO_WEBHOOK_IPS`). Fails closed in production when the allowlist is empty. A request with no `x-forwarded-for` header is tolerated only outside production (`NODE_ENV !== "production"`). The first `x-forwarded-for` hop is used; the deployment proxy must overwrite inbound values (Vercel does). IPs are parsed as strict canonical dotted-quad IPv4 — hex (`0x…`), whitespace, leading zeros, out-of-range octets and wrong CIDR forms are rejected.
+2. **Constant-time bearer token** compared against `BREVO_WEBHOOK_SECRET` using SHA-256 digests and `timingSafeEqual` (`Authorization: Bearer <secret>`, configured on the Brevo webhook).
+
+Brevo does not sign webhooks, hence this layered scheme (docs/DECISIONS.md).
+
+**Payload:** JSON with `event` (string, required); the enquiry is identified by `X-Mailin-custom` (the enquiry id set in the outgoing email headers), which must be a UUID. `email`, `message-id`, `ts_epoch` are read when present. **Recipient binding:** when the payload includes `email`, it must match either the enquiry's visitor email or the business inbox (`site_settings.email`, recipient of the admin notification) — a mismatch is acknowledged (`200`) without changing any status.
+
+**Event mapping (`enquiries.email_status`):**
+
+| Brevo event | `email_status` |
+|---|---|
+| `request`, `sent` | `sent` |
+| `delivered` | `delivered` |
+| `hard_bounce`, `soft_bounce`, `blocked` | `bounced` |
+| `spam`, `complaint` | `spam_reported` |
+| `open`, `opened`, `click`, `clicked` | `engaged` |
+
+The workflow `status` (`new`/`contacted`/`closed`) is never touched — staff manage it (DESIGN.md §9). Each accepted transition writes `email_status` and a redacted audit row through the service-role `record_enquiry_event()` RPC (execute: service_role only).
+
+**Idempotent and monotonic:** lifecycle rank `sent` (1) < `delivered` (2) < `engaged`/`bounced`/`spam_reported` (3). An event whose target rank is at or below the current `email_status` is skipped — the three terminal states share rank 3, so the first terminal event wins and is never overwritten by a later one.
+
+**Responses:**
+
+- `200 { ok: true }` — processed, skipped, recipient mismatch, unknown event, invalid mapping, unknown enquiry, or unreadable JSON (no retry storms).
+- `401 { ok: false }` — allowlist or bearer-token failure.
+- `500 { ok: false }` — transient database failure (Brevo retries).
+
 ### `POST /api/admin/uploads/product-image`
 
+**Status: proposed — NOT implemented in Phase 3.2.**
 **Purpose:** upload one product image.
 **Auth:** staff session checked in the handler.
 **Body:** `multipart/form-data` with `file`, `productId` (optional for a new product) and `altText`.
@@ -327,6 +346,7 @@ The handler writes to `product-images` under `products/<productId or draft>/<uui
 
 ### `GET /api/health`
 
+**Status: proposed — NOT implemented in Phase 3.2.**
 **Purpose:** uptime and deployment check.
 **Auth:** none.
 **Response:** `200 { ok: true, data: { status: "ok", database: "ok" } }`.
@@ -338,33 +358,36 @@ The handler writes to `product-images` under `products/<productId or draft>/<uui
 
 ## 10. Brevo email interface
 
-**Location:** `src/server/notifications/` (provider-agnostic) and `src/server/email/brevo.ts` (transport).
+**Location:** `src/lib/brevo.ts` (server-only transport; the provider-agnostic `src/server/notifications/` refactor is a recorded deviation — docs/DECISIONS.md, Phase 3.2). Env comes from `src/lib/env.server.ts`.
 
 ```ts
 type EnquiryEmail = {
   enquiryId: string;
-  productName?: string;
+  productName: string | null;
   name: string;
   phone: string;
-  email?: string;
+  email: string | null;
   message: string;
-  submittedAt: string;
+  interest: string | null;
 };
 
-async function sendEnquiryEmails(enquiry: EnquiryEmail): Promise<void>;
+async function sendEnquiryEmails(
+  enquiry: EnquiryEmail,
+  settings: SiteSettings | null,
+): Promise<{ adminMessageId: string | null; customerMessageId: string | null }>;
 ```
 
 **Behaviour:**
 
-1. Send the admin notification to the business inbox in `site_settings.email` (fallback to the configured business address), from the verified Brevo sender.
-2. If `enquiry.email` exists, send the customer confirmation.
-3. Each message uses the verified Brevo sender and a reply-to mailbox.
-4. Log only a correlation id, template name and provider status code on failure. Never log the message body, email address or phone number.
-5. Never throw to the caller; the enquiry is already persisted.
+1. Requires `BREVO_SENDER_EMAIL` (verified business sender) and `BREVO_API_KEY`; without either (or with a bracketed placeholder business inbox) the module mock-logs identifiers only and never calls the provider.
+2. Send the admin notification to the business inbox in `site_settings.email`; reply-to is the visitor's email when present.
+3. If `enquiry.email` exists, send the customer confirmation from the verified sender with reply-to the business inbox.
+4. All enquiry fields are HTML-escaped before entering email bodies.
+5. Each message carries `headers: { "X-Mailin-custom": enquiryId }` so Brevo echoes the enquiry id in every webhook event.
+6. Log only a correlation id and provider status code on failure. Never log the message body, email address or phone number.
+7. Never throw to the caller; the enquiry is already persisted.
 
-**Brevo call:** `POST https://api.brevo.com/v3/smtp/email` with `api-key` and JSON. The API key comes from `BREVO_API_KEY` through `src/lib/env.ts`, never from a component or a client bundle.
-
-**Templates:** `admin-enquiry` and `customer-enquiry-confirmation`, each with an HTML and a plain-text version. Inline CSS only; no tracking pixel; no marketing footer.
+**Brevo call:** `POST https://api.brevo.com/v3/smtp/email` with `api-key` and JSON. The API key comes from `BREVO_API_KEY` through `src/lib/env.server.ts`, never from a component or a client bundle.
 
 ---
 
@@ -372,20 +395,21 @@ async function sendEnquiryEmails(enquiry: EnquiryEmail): Promise<void>;
 
 These are functions in `features/*/queries.ts`, not public API routes. They use the Supabase server client and return typed data.
 
-| Function | Consumer | Notes |
-|---|---|---|
-| `listPublishedProducts(filters)` | Collections | category, sub-category, search, price, availability, sort, pagination |
-| `getProductBySlug(slug)` | Product Detail | published, not deleted; includes images ordered by `sort_order` |
-| `listFeaturedProducts(limit)` | Home | published, featured, newest first |
-| `listRelatedProducts(productId, categoryId, limit)` | Product Detail | same category, published, exclude current |
-| `listCategoriesWithChildren()` | Home, Collections, admin forms | sorted by `sort_order` |
-| `getSiteSettings()` | Footer, Contact, Home | single row; public fields only |
-| `listAdminProducts(filters)` | Products List | staff only; drafts and soft-deleted rows included |
-| `getAdminProduct(id)` | Add/Edit Product | staff only |
-| `listAdminEnquiries(filters)` | Enquiries | staff only; paginated |
-| `countDashboardStats()` | Dashboard | published, drafts, new enquiries |
+| Function | File | Consumer | Notes |
+|---|---|---|---|
+| `getProducts({ categorySlug?, featured?, limit? })` | `src/features/products/queries.ts` | Collections, category pages | RLS returns published, non-deleted rows only; newest first; `limit` capped at 50 (default 50); cached with tags `products` + `categories`; returns `[]` when Supabase is unconfigured or options fail Zod |
+| `getProductBySlug(slug)` | same | Product Detail | published rows via RLS; includes `product_images` ordered by `sort_order`; slug validated with `slugSchema`; cached tag `products` |
+| `getFeaturedProducts(limit = 6)` | same | Home `FeaturedPieces` | `getProducts({ featured: true, limit })` |
+| `listRelatedProducts(categoryId, excludeId, limit = 4)` | same | `RelatedProducts` | same category, excludes current product, limit capped at 12; cached tag `products` |
+| `getProductNames()` | same | Contact form product dropdown | `{ id, name }[]`; cached tag `products` |
+| `listPublishedSlugs()` | same | Product Detail `generateStaticParams` | build-time slug list; `[]` when unconfigured |
+| `getCategories()` / `listCategoriesWithChildren()` | `src/features/categories/queries.ts` | category routes, forms | sorted by `sort_order`; two levels; cached tag `categories`; `[]` when unconfigured |
+| `getSiteSettings()` | `src/features/settings/queries.ts` | Footer, Contact, layout wiring | single row (`id = 1`), public columns only; `null` when unconfigured/unreadable; cached tag `settings` |
+| `listAdminEnquiries({ status?, limit? })` | `src/features/enquiries/queries.ts` | Admin Enquiries | staff only — `requireStaff()` first, returns `[]` for non-staff; session client so RLS is the backstop |
 
-All admin queries call `requireStaff()` before reading. RLS is the second line of defence, not the first.
+**Not implemented yet (later Phase 3 tasks):** `listAdminProducts`, `getAdminProduct`, `countDashboardStats`, and the filtered/sorted/paginated Collections query (category/sub-category/search/price/availability/sort/pagination).
+
+All public reads are cached with `unstable_cache` tags (`products`, `categories`, `settings`); mutations invalidate through `invalidateTag()` (`revalidateTag(tag, { expire: 0 })` in Next 16.5).
 
 ---
 
@@ -393,10 +417,10 @@ All admin queries call `requireStaff()` before reading. RLS is the second line o
 
 | Surface | Proposed limit | Storage |
 |---|---|---|
-| Public enquiry action | 5 per 10 minutes per IP, plus a global backstop | Server-side limiter; edge rate limiting where available |
-| Public enquiry action (DB backstop, live 2026-12-15) | 5 per 10 minutes per canonical contact key | `check_enquiry_rate_limit()` trigger on `enquiries` — `contact_key` = last 9 phone digits (`+254`/leading-0 variants unify), one advisory lock on exactly that key; rejects junk contacts (<7 digits); raises `P0001` with a friendly message; email (3–254, format) and phone (7–30) checks at the DB. No IP storage |
-| Admin login | 5 failed attempts per 10 minutes per IP | Supabase Auth + server-side guard |
-| Upload route | 20 uploads per 10 minutes per staff user | Server-side limiter |
+| Public enquiry action | 5 per 10 minutes per IP, plus a global backstop | **Proposed — deferred** to the hardening pass (docs/DECISIONS.md); the live quota is the DB backstop row below. Turnstile adds on top in the same pass |
+| Public enquiry action (DB backstop, live 2026-12-15, hardened Phase 3.2) | 5 per 10 minutes per canonical phone key **and** per normalised email | `check_enquiry_rate_limit()` trigger on `enquiries` — counts both the phone key (`contact_key` = last 9 digits, so `+254`/leading-0 variants unify) and `lower(btrim(email))` when email is supplied; one advisory lock per key (seeds 1/2); exceeding either quota raises `P0001` with a friendly message; rejects junk phone contacts (<7 digits); forces `created_at := now()`; email (3–254, format) and phone (7–30) checks at the DB. No IP storage. Phase 3.2 security remediation C-1: the earlier single-key trigger left the email dimension uncounted, which is why the dual-key count now exists |
+| Admin login | 5 failed attempts per 10 minutes per IP | **Proposed** — Supabase Auth rate limits apply; no app-layer limiter implemented yet |
+| Upload route | 20 uploads per 10 minutes per staff user | **Proposed** — upload route not implemented yet |
 
 The public form is the only anonymously writable surface. If Turnstile is enabled, verify the token on the server before the database write.
 
@@ -421,14 +445,15 @@ The public form is the only anonymously writable surface. If Turnstile is enable
 
 | Surface | Status |
 |---|---|
-| `submitEnquiry` | Not implemented |
-| `signIn` / `signOut` | Not implemented |
-| Product actions | Not implemented |
-| Category actions | Not implemented |
-| Enquiry status action | Not implemented |
-| Settings action | Not implemented |
+| `submitEnquiry` | **Implemented** (Phase 3.2) — Zod + honeypot → `insert_enquiry()` RPC → Brevo best-effort → redacted audit; RATE_LIMITED/NOT_FOUND/VALIDATION/INTERNAL |
+| `signIn` / `signOut` | **Implemented** (Phase 3.2) — `src/server/auth-actions.ts`; Supabase Auth via @supabase/ssr httpOnly cookies; AAL2 MFA enforced + active `admin_users` check; generic failure message |
+| Product actions | **Implemented** (Phase 3.2) — `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`, `toggleFeatured`; all `requireStaff()`; audit via DB triggers. Not implemented: `bulkDeleteProducts`, `removeProductImage` |
+| Category actions | Not implemented (queries live: `getCategories`, `listCategoriesWithChildren`) |
+| Enquiry status action | **Implemented** (Phase 3.2) — `updateEnquiryStatus` (staff) + status-only audit trigger; `listAdminEnquiries` query live |
+| Settings action | **Implemented** (Phase 3.2) — `updateSiteSettings` (`requireStaff()`, update-only row, redacted audit trigger) |
 | Upload route | Not implemented |
 | Health route | Not implemented |
-| Brevo notification service | Not implemented |
+| Brevo notification service | **Implemented** (Phase 3.2) — `src/lib/brevo.ts` send + mock mode (recorded deviation from `src/server/notifications/`, docs/DECISIONS.md) |
+| Brevo webhook | **Implemented** (Phase 3.2) — `POST /api/brevo-webhook`: IP allowlist → constant-time bearer → event → `email_status` + redacted audit; monotonic + idempotent |
 
 The frontend may build against typed mocks in `src/features/<domain>/mocks.ts` until the backend delivers the real signatures. Any breaking contract change is announced in `docs/TASKS.md` first.

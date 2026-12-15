@@ -24,6 +24,10 @@
 .DS_Store
 *.pem
 
+# admin bootstrap script (owner directive 2026-12-15): the script prints
+# credentials; its output must never be committed
+/scripts
+
 # debug
 npm-debug.log*
 yarn-debug.log*
