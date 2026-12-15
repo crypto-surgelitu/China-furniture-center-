@@ -111,7 +111,7 @@ async function fetchProducts(
 
   let query = supabase
     .from("products")
-    .select("*, categories(name)")
+    .select("*, categories!products_category_id_fkey(name)")
     .order("created_at", { ascending: false });
 
   if (options.data.featured) query = query.eq("is_featured", true);
@@ -182,7 +182,7 @@ const cachedProductBySlug = unstable_cache(
 
     const { data, error } = await supabase
       .from("products")
-      .select("*, categories(name)")
+      .select("*, categories!products_category_id_fkey(name)")
       .eq("slug", slug)
       .maybeSingle();
 
@@ -207,7 +207,7 @@ const cachedProductBySlug = unstable_cache(
     return toProduct(row, images);
   },
   ["catalogue-product"],
-  { tags: ["products"] },
+  { tags: ["products", "categories"] },
 );
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
@@ -229,7 +229,7 @@ const cachedRelatedProducts = unstable_cache(
 
     const { data, error } = await supabase
       .from("products")
-      .select("*, categories(name)")
+      .select("*, categories!products_category_id_fkey(name)")
       .eq("category_id", categoryId)
       .neq("id", excludeId)
       .order("created_at", { ascending: false })
@@ -265,7 +265,7 @@ const cachedRelatedProducts = unstable_cache(
     return rows.map((row) => toProduct(row, imagesByProduct.get(row.id) ?? []));
   },
   ["catalogue-related"],
-  { tags: ["products"] },
+  { tags: ["products", "categories"] },
 );
 
 export async function listRelatedProducts(

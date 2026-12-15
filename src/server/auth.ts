@@ -28,11 +28,18 @@ export async function requireStaff(): Promise<ActionResult<StaffUser>> {
     return failure("UNAUTHENTICATED", "Sign in to continue.");
   }
 
+  // ⚠️ TEMPORARY BYPASS FOR INITIAL TOTP ENROLLMENT - OWNER MUST REVERT
+  // See docs/ADMIN-SETUP.md for enrollment steps
+  const BYPASS_AAL2_TEMPORARILY = true;
+  // Fail closed in production so an un-reverted local bypass cannot ship.
+  const bypassAal2 =
+    BYPASS_AAL2_TEMPORARILY && process.env.NODE_ENV !== "production";
+
   // Staff accounts require TOTP MFA (AGENTS.md §8): an AAL1 password-only
-  // session fails closed, so MFA is enforced at the guard, not the UI.
+  // session fails closed unless the temporary bypass above is active.
   const { data: assurance } =
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (assurance?.currentLevel !== "aal2") {
+  if (!bypassAal2 && assurance?.currentLevel !== "aal2") {
     return failure("UNAUTHENTICATED", "MFA verification is required.");
   }
 

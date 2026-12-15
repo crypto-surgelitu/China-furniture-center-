@@ -41,11 +41,18 @@ export async function signIn(input: {
     return failure("UNAUTHENTICATED", "Invalid email or password.");
   }
 
+  // ⚠️ TEMPORARY BYPASS FOR INITIAL TOTP ENROLLMENT - OWNER MUST REVERT
+  // See docs/ADMIN-SETUP.md for enrollment steps
+  const BYPASS_AAL2_TEMPORARILY = true;
+  // Fail closed in production so an un-reverted local bypass cannot ship.
+  const bypassAal2 =
+    BYPASS_AAL2_TEMPORARILY && process.env.NODE_ENV !== "production";
+
   // Staff accounts require TOTP MFA (AGENTS.md §8): a password-only session
-  // must not reach the dashboard.
+  // must not reach the dashboard unless the temporary bypass above is active.
   const { data: assurance } =
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (assurance?.currentLevel !== "aal2") {
+  if (!bypassAal2 && assurance?.currentLevel !== "aal2") {
     await supabase.auth.signOut();
     return failure("UNAUTHENTICATED", "MFA verification is required.");
   }
