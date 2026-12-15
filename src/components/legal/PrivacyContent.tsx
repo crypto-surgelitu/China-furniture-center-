@@ -1,4 +1,6 @@
 import { FadeRise } from "@/components/home/fade-rise";
+import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 
 /**
  * Privacy Policy content — Stitch export (project 5487036220347946674,
@@ -20,6 +22,13 @@ import { FadeRise } from "@/components/home/fade-rise";
  * recorded WCAG AA precedent, docs/TASKS.md §7); body copy uses
  * text-foreground (5.18:1 taupe-on-ivory would pass but the export marks
  * intro/body in charcoal — export-literal).
+ *
+ * Phase 3.4 (owner wiring): the contact box reads the public site_settings
+ * row (async server component, same pattern as Footer) with
+ * src/config/site.ts as the fallback — the export's [EMAIL HERE]/[PHONE HERE]/
+ * [ADDRESS HERE] spans now render real settings values (the DESIGN.md §11
+ * placeholders persist in the seed until the owner supplies business
+ * details). Clause bodies and the date stay owner copy (DESIGN.md §11).
  */
 
 const clauses = [
@@ -31,7 +40,9 @@ const clauses = [
   { id: "contact-us", title: "6. Contact Us" },
 ] as const;
 
-export function PrivacyContent() {
+export async function PrivacyContent() {
+  const settings = await getSiteSettings();
+
   return (
     <>
       {/* Page header band — export: bg-ivory + bottom hairline (tokens only). */}
@@ -111,19 +122,25 @@ export function PrivacyContent() {
                             <span className="mb-1 block text-foreground">
                               Email
                             </span>
-                            <span>[EMAIL HERE]</span>
+                            <span>
+                              {settings?.email || siteConfig.contact.email}
+                            </span>
                           </div>
                           <div>
                             <span className="mb-1 block text-foreground">
                               Phone
                             </span>
-                            <span>[PHONE HERE]</span>
+                            <span>
+                              {settings?.phone || siteConfig.contact.phone}
+                            </span>
                           </div>
                           <div>
                             <span className="mb-1 block text-foreground">
                               Address
                             </span>
-                            <span>[ADDRESS HERE]</span>
+                            <span>
+                              {settings?.address || siteConfig.contact.address}
+                            </span>
                           </div>
                         </div>
                       </div>

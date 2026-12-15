@@ -7,6 +7,7 @@ import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductInfo } from "@/components/product/ProductInfo";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { hasSupabase } from "@/lib/env";
+import { normalizePublicImagePath } from "@/lib/utils";
 import { getSiteSettings } from "@/features/settings/queries";
 import {
   getProductBySlug,
@@ -77,6 +78,25 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const related = await listRelatedProducts(product.categoryId, product.id, 4);
 
+  // Real gallery list (Phase 3.4): product_images rows, normalised for
+  // <Image>. `undefined` (no rows and no cover) keeps the static fallback
+  // inside ProductGallery — a configured product never borrows another
+  // piece's photos (audit rule), an unconfigured site keeps the Phase-2 look.
+  const galleryImages =
+    product.images.length > 0
+      ? product.images.map((src) => ({
+          src: normalizePublicImagePath(src),
+          alt: product.name,
+        }))
+      : product.imageUrl
+        ? [
+            {
+              src: normalizePublicImagePath(product.imageUrl),
+              alt: product.name,
+            },
+          ]
+        : undefined;
+
   return (
     <main>
       <div className="mx-auto max-w-content px-6 py-10 lg:py-16">
@@ -85,7 +105,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             product={product}
             whatsappNumber={settings?.whatsapp ?? null}
           >
-            <ProductGallery />
+            <ProductGallery images={galleryImages} />
           </ProductInfo>
         </FadeRise>
       </div>

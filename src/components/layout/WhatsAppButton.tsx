@@ -1,4 +1,5 @@
 import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 
 const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furniture.";
 
@@ -8,21 +9,28 @@ const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furni
  * `bg-whatsapp` is the token for #25D366 (DESIGN.md §3). The glyph is the
  * official WhatsApp mark (inline SVG; lucide ships no brand icons).
  *
- * Phase 3.2 (owner wiring): the number comes from the server-fetched
- * site_settings (prop) with src/config/site.ts as the client fallback. When
- * neither yields a usable number, the button is not rendered at all — no
- * recipient-less wa.me links.
+ * Phase 3.4 (owner wiring): the button reads site_settings itself (same async
+ * server-component pattern as Footer) so the root layout stays sync. Number
+ * precedence: site_settings.whatsapp → src/config/site.ts
+ * (NEXT_PUBLIC_WHATSAPP_NUMBER). Each candidate must yield at least one digit —
+ * the DESIGN.md §11 placeholder strings contain none, so an unset setting falls
+ * through to the env number instead of rendering a recipient-less wa.me link
+ * or hiding a button the env number should power. With no digits anywhere the
+ * button is not rendered (no recipient-less link); the owner sets
+ * NEXT_PUBLIC_WHATSAPP_NUMBER before launch (.env.example).
  */
-export function WhatsAppButton({
-  whatsappNumber,
-}: {
-  whatsappNumber?: string | null;
-}) {
-  const raw =
-    typeof whatsappNumber === "string" && whatsappNumber.length > 0
-      ? whatsappNumber
-      : siteConfig.contact.whatsapp;
-  const phoneNumber = raw.replace(/[^0-9]/g, "");
+export async function WhatsAppButton() {
+  const settings = await getSiteSettings();
+  const candidates = [settings?.whatsapp, siteConfig.contact.whatsapp];
+  let phoneNumber = "";
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const digits = candidate.replace(/[^0-9]/g, "");
+    if (digits.length > 0) {
+      phoneNumber = digits;
+      break;
+    }
+  }
 
   if (phoneNumber.length === 0) return null;
 

@@ -42,11 +42,20 @@ export function ProductInfo({
 }) {
   const productName = product?.name ?? FALLBACK_NAME;
   const whatsappMessage = `Hi, I'm interested in ${productName} and would like more details.`;
-  const phoneNumber = (whatsappNumber ?? siteConfig.contact.whatsapp).replace(
-    /[^0-9]/g,
-    "",
-  );
-  const whatsappHref = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(whatsappMessage)}`;
+  // Phase 3.4 QA (HIGH): the seed site_settings value is "[WHATSAPP HERE]" —
+  // a non-null string whose digit-strip is empty, so the old `??` fallback
+  // never engaged and the CTA rendered a recipient-less wa.me/?text= link.
+  // Same candidate chain as WhatsAppButton: first value that yields a digit
+  // wins (settings value → env/siteConfig); with none the primary CTA is not
+  // rendered at all — the "Send an enquiry" link stays available.
+  const phoneNumber = [whatsappNumber, siteConfig.contact.whatsapp]
+    .filter((candidate): candidate is string => typeof candidate === "string")
+    .map((candidate) => candidate.replace(/[^0-9]/g, ""))
+    .find((digits) => digits.length > 0);
+  const whatsappHref =
+    phoneNumber !== undefined
+      ? `https://wa.me/${phoneNumber}?text=${encodeURIComponent(whatsappMessage)}`
+      : null;
 
   const categoryLabel = product?.categoryName ?? "[CATEGORY HERE]";
 
@@ -121,22 +130,24 @@ export function ProductInfo({
             </span>
           </div>
           <div className="mb-6 flex flex-col gap-4">
-            <Link
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                buttonVariants(),
-                "min-h-11 w-full gap-2.5 px-6 text-xs font-medium uppercase tracking-label",
-              )}
-            >
-              <MessageCircle
-                aria-hidden="true"
-                className="size-5"
-                strokeWidth={1.5}
-              />
-              Enquire on WhatsApp
-            </Link>
+            {whatsappHref !== null ? (
+              <Link
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  buttonVariants(),
+                  "min-h-11 w-full gap-2.5 px-6 text-xs font-medium uppercase tracking-label",
+                )}
+              >
+                <MessageCircle
+                  aria-hidden="true"
+                  className="size-5"
+                  strokeWidth={1.5}
+                />
+                Enquire on WhatsApp
+              </Link>
+            ) : null}
             <Link
               href="/contact#enquiry-form"
               className="flex min-h-11 w-full items-center justify-center rounded-lg px-6 text-xs font-medium uppercase tracking-label text-foreground underline decoration-border underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
