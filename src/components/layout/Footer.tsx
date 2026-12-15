@@ -90,9 +90,14 @@ export function Footer() {
             <a href="#privacy" className="transition-colors duration-200 hover:text-brand-red">
               Privacy
             </a>
-            <a href="#terms" className="transition-colors duration-200 hover:text-brand-red">
-              Terms
-            </a>
+            {/* 44px hit area + full-opacity focus ring (established pattern);
+                replaces the dead #terms anchor — TASKS §7 legal-row record. */}
+            <Link
+              href="/terms"
+              className="inline-flex min-h-11 items-center transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Terms and Conditions
+            </Link>
           </div>
           <div className="flex items-center gap-5">
             <a
