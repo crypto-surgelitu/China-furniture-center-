@@ -87,9 +87,15 @@ export function Footer() {
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex flex-wrap items-center gap-6 text-sm">
             <p>&copy; {siteConfig.name}</p>
-            <a href="#privacy" className="transition-colors duration-200 hover:text-brand-red">
-              Privacy
-            </a>
+            {/* 44px hit area + full-opacity focus ring (established pattern);
+                replaces the dead #privacy anchor — resolves the recorded
+                auditor HIGH-4 (Terms QA) once /privacy ships. */}
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-11 items-center transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Privacy Policy
+            </Link>
             {/* 44px hit area + full-opacity focus ring (established pattern);
                 replaces the dead #terms anchor — TASKS §7 legal-row record. */}
             <Link
