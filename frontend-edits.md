@@ -795,3 +795,116 @@ metadata, placeholders untouched, legal row/social integrity.
    MEDIUM-2) or keep the static initial state.
 4. **SEO pass:** trim the 201-char description (LOW-7), add `openGraph`/canonical, align the
    metadata title pattern with sibling screens.
+
+## Part 2h + QA chain — Privacy Policy screen + Footer link (appended 2026-12-15)
+
+Status: the Privacy screen + Footer wiring were committed by the owner as `9bd0367` ("complete
+Phase 2 public screens"); this QA session's docs are **staged, NOT committed**. Zero code fixes
+were needed — both sub-agents ran once with no CRITICAL/HIGH.
+
+### The screen (`src/components/legal/PrivacyContent.tsx` + `src/app/privacy/page.tsx`)
+
+Static placeholder screen from Stitch export `68acc639f59a46cb9595e851592a8bbf` (project
+`5487036220347946674`, "Privacy Policy", 2560×5340) — no backend, no forms, no data. Pattern
+mirrors `TermsContent.tsx` (owner: "matching TermsContent.tsx pattern exactly") with this
+export's own differences:
+
+- **Page-header band:** "Legal" eyebrow → single `<h1>` "Privacy Policy" →
+  `Last updated: [EFFECTIVE DATE HERE]` (owner's date-placeholder rule; export said `[DATE HERE]`).
+- **Two-column editorial body:** sticky left TOC (`<aside>` + `<nav aria-label="Table of
+  Contents">`, 6 anchor links, **no active state** — the export ships no scroll-spy script, so no
+  clause-1 highlight and no `aria-current`; links charcoal → hover brand-red) + right column
+  wrapped in **`<article>`**: intro `<p>` before clause 1, then 6 numbered `<section>`/`<h2>`
+  clauses with hairline dividers (every clause `border-t` — the intro precedes clause 1, unlike
+  Terms), `scroll-mt-24`, `min-h-11` + focus rings on TOC links.
+- **Clause 6 ends in the export's warm-stone "Showroom Privacy Contact" box**
+  (`[EMAIL HERE]`/`[PHONE HERE]`/`[ADDRESS HERE]`); taupe-on-stone labels → `text-foreground`
+  (recorded 4.46:1 AA precedent).
+- Spacing is **export-literal** (`space-y-12`/`pt-10`/`mb-4` — differs from Terms'
+  `space-y-14`/`pt-12`/`mb-5` by design; verified against the export HTML at QA).
+- `FadeRise` (reduced-motion safe), tokens only, `max-w-content` + `leading-relaxed`.
+- `page.tsx` metadata title = owner's exact string `"Privacy Policy | Foshan Furniture"`;
+  145-char description from the export's clause headings (≤160).
+- **No images on this screen** — its only hosted URL is the shared FOSHAN logo (DESIGN §2
+  skip); WebP conversion skipped, `public/.raw/` never created.
+
+### Footer link
+
+The dead `<a href="#privacy">Privacy</a>` became `<Link href="/privacy">Privacy Policy</Link>` —
+**byte-identical class string** to the Terms link (`inline-flex min-h-11 items-center
+transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring
+focus-visible:outline-none`). Live-measured at localhost:3000: **93×44px**, charcoal/stone
+**13.58:1**, hover brand-red/stone **5.67:1** — both AA. Both legal-row links are now live; the
+Terms-QA HIGH-4/LOW-6 carry-forwards are resolved.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW — zero code fixes required.**
+
+- **LOW-1 RECORDED** (§7, optional semantics pass): contact box renders Email/Phone/Address as
+  `<div><span>` — `<dl>/<dt>/<dd>` would be semantically correct; no a11y failure, no visual
+  impact; folds into the recorded Contact `<dl>` bucket.
+- **LOW-2 CLOSED as export-literal** (§7): spacing deltas vs TermsContent checked against the
+  export HTML — the export ships `space-y-12`/`pt-10`/`mb-4`; export-driven, not drift.
+- **Notes (not findings):** scroll-spy absent = export-faithful (no aria-current, no highlight,
+  no half-implemented state) — owner-gated deferred, applies to BOTH legal pages; bracket-syntax
+  bucket absent from all three files.
+- **Passed explicitly:** `<article>` wraps the body with intro before clause 1; h1→6×h2 no
+  skips, one h1, one `<main>`; TOC aria-label + 6 exact id matches + 44px + focus rings +
+  `scroll-mt-24` ≥ 64/81px header; both footer Links byte-identical, 13.58:1/5.67:1, zero dead
+  anchors; contact box zero `text-taupe`, 13.58:1, placeholders intact, inside clause 6;
+  tokens-only; metadata title exact + 145 chars; server component; Footer chrome undisturbed.
+
+**security-risk-assessor (1 run): 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW / 2 INFO — passed,
+ship as-is.**
+
+- **No secrets/PII/env** in the three files (grep hits = design-token prose false positives; no
+  `process.env` in scope).
+- **Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`/`new Function` repo-wide** — clause bodies,
+  intro and contact-box placeholders are all escaped JSX text nodes.
+- Only interpolated `href` is `#${clause.id}` fed by the hard-coded `as const` array — no
+  props/params/URL/DB path → not exploitable.
+- `/privacy` + `/terms` = internal literal paths to routes that exist (no open-redirect); dead
+  `#privacy`/`#terms` fragments confirmed gone repo-wide; socials carry `rel` + `aria-label`;
+  metadata static; fully presentational (no Supabase/cookies/storage/server-actions/fetch —
+  `@supabase/*` in package.json unreachable from this chain); no new dependency; A01–A10 pass
+  or N/A; no logging → no PII-in-logs.
+- **LOW-1 (owner):** social `href={siteConfig.socials.*}` scheme unvalidated — when placeholders
+  become real URLs, enforce `https://` at the config boundary (Zod, AGENTS §7).
+- **LOW-2 (frontend, comment-only):** annotate `PrivacyContent.tsx:25` — `clauses` must stay
+  hard-coded (allowlist `^[a-z0-9-]+$` if ever data-driven); next touch of the file.
+- **INFO:** keep real legal copy plain-text (never `dangerouslySetInnerHTML`); no security
+  headers in `next.config.ts` = existing AGENTS §13 owner-gated row.
+
+### Verification (2026-12-15, after the QA — zero code changes were needed)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm lint` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, 12/12 pages, `/privacy` ○ static)
+- `pnpm dev` → `curl http://localhost:3000/privacy` → **HTTP 200** → server stopped
+  (`SERVER_STOPPED`); Playwright confirmed the footer row ("© … | Privacy Policy | Terms and
+  Conditions", 93×44px) and the band/TOC/clauses/contact-box layout
+
+### Next steps — Phase 3 Backend Logic
+
+From docs/TASKS.md §6 (owner: backend agent) — the three Phase 2 contracts now unblock the full
+admin panel and wire every placeholder screen:
+
+1. **Product and category contract** — published products with images, category tree, filters
+   (category, sub-category, search, price, availability), sort, pagination; actions
+   `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`, `toggleFeatured`,
+   `removeProductImage`, category CRUD + reorder. Until ready: typed mocks in
+   `src/features/products/mocks.ts` / `src/features/categories/mocks.ts`. Replaces every
+   `[PRODUCT NAME HERE]`/`[PRICE HERE]` and wires "Read more" → `/products/[slug]`.
+2. **Enquiry submission and Brevo** — `submitEnquiry`, `updateEnquiryStatus` + Brevo admin
+   notification and customer confirmation (persist first, then send in defensive try/catch);
+   unblocks the Contact form (with the recorded no-`action`/`method` guard until wired), the
+   product WhatsApp/enquiry CTAs and Admin Enquiries.
+3. **Settings** — `updateSiteSettings` + public read; replaces the `[X HERE]` placeholders in
+   `src/config/site.ts` (contact strip, footer, Contact, Admin Settings) — including the social
+   URLs (security LOW-1) and `NEXT_PUBLIC_WHATSAPP_NUMBER`.
+4. **Admin panel** (DESIGN §9, Phase 2 of the screen order): Login, Dashboard, Products,
+   Add/Edit, Categories, Enquiries, Settings — plus auth (`requireStaff`), RLS and storage.
+5. Frontend follow-ups queued meanwhile: SEO pass (`openGraph`, `sitemap.ts`/`robots.ts`, real
+   `siteConfig.url`, description trims), scroll-spy decision for both legal pages, contact-box
+   `<dl>` semantics, `clauses` hard-coding comment, skip link, bracket-syntax cleanup.
