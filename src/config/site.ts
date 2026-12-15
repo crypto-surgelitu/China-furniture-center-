@@ -24,8 +24,9 @@ export const siteConfig = {
     // Owner sets NEXT_PUBLIC_WHATSAPP_NUMBER (digits only, E.164) before launch.
     // Read through src/lib/env.ts (AGENTS.md §7); falls back to the DESIGN.md
     // §11 placeholder so the build never breaks while the number is still
-    // pending. WhatsAppButton strips non-digits, so the placeholder yields a
-    // valid wa.me share link rather than a broken href.
+    // pending. WhatsAppButton/ProductInfo strip non-digits and skip values with
+    // none, so the placeholder never produces a recipient-less wa.me link —
+    // with no digits anywhere the WhatsApp CTA is not rendered (Phase 3.4 QA).
     whatsapp: env.NEXT_PUBLIC_WHATSAPP_NUMBER || "[WHATSAPP HERE]",
     hours: "[HOURS HERE]",
   },

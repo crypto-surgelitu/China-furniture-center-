@@ -106,7 +106,8 @@ The action never returns the submitted name, phone, email or message in the resp
 **Result:** `ActionResult<{ redirectTo: string }>` (declared type; on success the action calls `redirect("/admin/dashboard")` and never returns).
 
 - Calls Supabase Auth with the server client; sessions persist in httpOnly, SameSite=lax cookies (@supabase/ssr).
-- Enforces MFA: a password-only (AAL1) session is signed out and rejected; the session must also map to an active `admin_users` row.
+- Enforces MFA when the temporary bypass below is inactive: a password-only (AAL1) session is signed out and rejected; the session must also map to an active `admin_users` row.
+- ⚠️ **TEMPORARY (2026-12-16):** `BYPASS_AAL2_TEMPORARILY = true` in `src/server/auth-actions.ts` and `src/server/auth.ts` skips the AAL2 check so the initial admin can sign in and enroll TOTP. The owner MUST set both flags to `false` — see `docs/ADMIN-SETUP.md`.
 - One generic message for every failure mode; no account enumeration.
 - On success, redirects to `/admin/dashboard`.
 - Never logs the password or the full email.
@@ -118,7 +119,7 @@ The action never returns the submitted name, phone, email or message in the resp
 
 - Clears the Supabase session and redirects to `/admin/login`.
 
-The proxy (`src/proxy.ts`) refreshes sessions and redirects unauthenticated `/admin/*` requests to `/admin/login`. Every admin action and page still calls `requireStaff()` (which also enforces AAL2 MFA).
+The proxy (`src/proxy.ts`) refreshes sessions and redirects unauthenticated `/admin/*` requests to `/admin/login`. Every admin action and page still calls `requireStaff()` (which also enforces AAL2 MFA — currently behind the temporary `BYPASS_AAL2_TEMPORARILY` flag in `src/server/auth.ts`, see `docs/ADMIN-SETUP.md`).
 
 ---
 
@@ -454,7 +455,7 @@ The public form is the only anonymously writable surface. If Turnstile is enable
 | Surface | Status |
 |---|---|
 | `submitEnquiry` | **Implemented** (Phase 3.2) — Zod + honeypot → `insert_enquiry()` RPC → Brevo best-effort → redacted audit; RATE_LIMITED/NOT_FOUND/VALIDATION/INTERNAL |
-| `signIn` / `signOut` | **Implemented** (Phase 3.2) — `src/server/auth-actions.ts`; Supabase Auth via @supabase/ssr httpOnly cookies; AAL2 MFA enforced + active `admin_users` check; generic failure message |
+| `signIn` / `signOut` | **Implemented** (Phase 3.2) — `src/server/auth-actions.ts`; Supabase Auth via @supabase/ssr httpOnly cookies; AAL2 MFA enforced + active `admin_users` check; generic failure message. ⚠️ **TEMPORARY (2026-12-16):** AAL2 bypass flag in `auth.ts` + `auth-actions.ts` for initial TOTP enrollment — see `docs/ADMIN-SETUP.md` |
 | Product actions | **Implemented** (Phase 3.2) — `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`, `toggleFeatured`; all `requireStaff()`; audit via DB triggers. Not implemented: `bulkDeleteProducts`, `removeProductImage` |
 | Category actions | Not implemented (queries live: `getCategories`, `listCategoriesWithChildren`) |
 | Enquiry actions | **Implemented** (Phase 3.4) — `updateEnquiryStatus` (staff) + status-only audit trigger; `getEnquiries()` staff-gated read adapter; `listAdminEnquiries` query live |

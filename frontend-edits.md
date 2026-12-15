@@ -908,3 +908,92 @@ admin panel and wire every placeholder screen:
 5. Frontend follow-ups queued meanwhile: SEO pass (`openGraph`, `sitemap.ts`/`robots.ts`, real
    `siteConfig.url`, description trims), scroll-spy decision for both legal pages, contact-box
    `<dl>` semantics, `clauses` hard-coding comment, skip link, bracket-syntax cleanup.
+
+---
+
+## Phase 3.4 — Public screens wired to backend (2026-12-15)
+
+### Task
+Owner Step 1–4: wire every public screen to the live Server Actions, replace settings-mapped
+placeholders, Playwright-verify each route (screenshots → docs/test-reports/), write
+docs/PHASE3.4-PUBLIC-WIRING-REPORT.md, stage only the listed paths. NO admin files, no backend
+files, no invented data.
+
+### Wiring done (8 files)
+- WhatsAppButton (async): reads getSiteSettings() itself (Footer pattern); precedence prop →
+  settings.whatsapp → siteConfig; every candidate must contain a digit so the seed
+  [WHATSAPP HERE] falls through to NEXT_PUBLIC_WHATSAPP_NUMBER — resolves the §6
+  NEEDS-FRONTEND handoff without touching layout.tsx.
+- ProductGallery: new images prop (undefined = Phase-2 static set, array = product_images;
+  arrows/thumbnails only when >1). products/[slug]/page.tsx builds it from product.images →
+  imageUrl → undefined (normalised with normalizePublicImagePath).
+- CollectionsToolbar: category tabs from a categories prop as real links with aria-current;
+  live piece count with correct pluralisation; undefined props keep static tabs + [XX].
+  collections/page.tsx fetches getCategories() + count and passes them.
+- SuggestedPieces (async): getProducts({limit:3}) → shared ProductCards with real
+  name/price/Read more; [] → empty state; empty image → neutral "No image" panel.
+- PrivacyContent (async): contact box reads getSiteSettings() with siteConfig fallback.
+- collections/[category]/page.tsx: category heading h1 → h2 (page had TWO h1s — hero
+  "Furniture" + category name; one-h1 rule AGENTS §7; class-driven, pixel-identical).
+
+### Verification (real output)
+- Playwright MCP, dev server :3000, 10 screenshots in docs/test-reports/:
+  01-home, 02-collections, 03-product-detail, 04-contact, 05-footer,
+  06-enquiry-confirmation, 07-privacy, 08-contact-product-dropdown (lists all 6 seed
+  products), 09-home-mobile-390 (no h-scroll, WhatsApp 56px), 10-collections-home-category.
+- Single-h1 audit clean on every public route; 0 console errors except two pre-existing
+  /contact notes (intermittent caret-color hydration warning — string absent from served
+  HTML, .next bundles and all installed packages, Contact files untouched since 3.2, no
+  recurrence; LCP warning for contact-map.webp).
+- pnpm exec tsc --noEmit → 0; pnpm lint → 0; pnpm build → 24/24 pages;
+  pnpm test → not run (no test script exists).
+
+### CRITICAL backend defect found (handed off, NOT fixed — frontend lane)
+products has two FKs to categories (category_id + sub_category_id), so the PostgREST embed
+select("*, categories(name)") in src/features/products/queries.ts (lines 114/185/232) is
+ambiguous → PGRST201 → every product read returns []/null. Evidence: DB has 6 published
+products (4 featured) yet Collections shows 0 pieces and /products/sofa 404s; direct anon
+query with the same select returns PGRST201; RLS fine (getProductNames without the embed
+works — Contact dropdown lists all 6). Fix: categories!products_category_id_fkey(name) ×3 +
+clear .next/cache/fetch-cache if stale. Filed as NEEDS-BACKEND in docs/TASKS.md §6.
+
+### Placeholders
+38 bracket matches audited — zero settings-mapped ones remain hard-coded. Remaining = owner
+copy with no backend field (headline, image captions, map, delivery info, legal copy/dates,
+social URLs), intentional no-backend fallback constants, site.ts fallbacks and comments.
+Seed site_settings values ARE the DESIGN §11 placeholders, so wired screens display them
+until the owner supplies real business details (honest, not invented).
+
+### Staged (no commit, no push)
+modified: src/app/collections/[category]/page.tsx, src/app/collections/page.tsx,
+src/app/products/[slug]/page.tsx, src/components/collections/CollectionsToolbar.tsx,
+src/components/enquiry/SuggestedPieces.tsx, src/components/layout/WhatsAppButton.tsx,
+src/components/legal/PrivacyContent.tsx, src/components/product/ProductGallery.tsx;
+new: docs/test-reports/phase3.4-*.png (10), docs/PHASE3.4-PUBLIC-WIRING-REPORT.md.
+NOT staged: .opencode/prompts/backend.md (pre-existing), docs/TASKS.md + this file
+(outside the owner stage list). NO admin files touched.
+
+### QA chain addendum (2026-12-15, same session)
+- security-risk-assessor: 0 CRITICAL/HIGH/MEDIUM; 3 LOW all pre-existing/owner-gated
+  (next.config.ts security headers backlog, images.remotePatterns, escaped admin-name in
+  WhatsApp prefill) + 2 INFO. Nothing in scope.
+- frontend-auditor run 1: 1 CRITICAL + 2 HIGH + 5 MEDIUM + 7 LOW. Fixed in scope:
+  (CRITICAL) static no-backend toolbar tabs linked routes that notFound() → only "All"
+  keeps an href, other labels inert spans, dead staticTabSlugs removed; (HIGH) tab targets
+  >=44px wide on mobile; (HIGH) ProductInfo WhatsApp CTA digit-validated candidate chain —
+  no recipient-less wa.me/?text=, CTA omitted when no digits; (MEDIUM) ProductGallery []
+  renders neutral "No image" panel not the static set; (MEDIUM) category page renders the
+  shared CollectionsToolbar with activeSlug (DESIGN §8 filter row + active tab);
+  (MEDIUM) generateMetadata per category (title/description no longer duplicated);
+  (MEDIUM/LOW) unused whatsappNumber prop removed from WhatsAppButton, stale site.ts
+  comment corrected (comment-only edit left UNstaged — src/config/site.ts outside the
+  owner stage list).
+- frontend-auditor run 2 (re-verification, cap reached): all 7 confirmed FIXED, 0 NOT
+  fixed. New MEDIUM from my own px-2.5 fix (first tab label 10px inboard on mobile) + 2
+  LOWs (inert labels affordance — preview-mode trade-off; JSX indentation). Fixed:
+  right-only tab padding pr-5 md:pr-0 (390px measured: label left = hero left = 24px,
+  "All" 46x44px, no h-scroll, 0 errors) + indentation corrected. LOWs recorded in
+  docs/TASKS.md §7.
+- Final verification after last edit: tsc --noEmit 0, lint 0, build 24/24.
+- Re-staged the owner list after the QA fixes; docs/TASKS.md + frontend-edits.md +
+  src/config/site.ts (comment-only) remain UNstaged per owner directive.
