@@ -708,3 +708,90 @@ headers in `next.config.ts` (existing AGENTS §13 row).
    44px + `scroll-mt` anchor fixes, focus-ring consistency, bracket-syntax cleanup, skip link,
    and the SEO pass (`openGraph`, `sitemap.ts`/`robots.ts`, real `siteConfig.url`, metadata title
    pattern, JSON-LD).
+
+## Part 2g + QA chain — Terms and Conditions screen + Footer link (appended 2026-12-15)
+
+### The screen (`src/components/legal/TermsContent.tsx` + `src/app/terms/page.tsx`)
+
+Static placeholder screen from Stitch export `b89a774dab834c00974374bda4a7fee8` (project
+`5487036220347946674`, "Terms and Conditions", 2560×5532) — no backend, no forms, no data.
+
+- **Page-header band:** "Legal" eyebrow → single `<h1>` "Terms and Conditions" →
+  `Last updated: [EFFECTIVE DATE HERE]` (owner's date-placeholder rule overrides the export's
+  `[DATE HERE]`).
+- **Two-column editorial body:** sticky left TOC (`<aside>` + `<nav aria-label="Table of
+  Contents">`, 7 anchor links, clause 1 = export's active state) + right column of 7 numbered
+  clauses — now wrapped in **`<article>`** (auditor HIGH-1 fix), each clause a `<section>` with
+  `<h2>` + the export's verbatim placeholder body `[TERMS AND CONDITIONS CONTENT HERE]`, hairline
+  dividers, `scroll-mt-24` under the 64/81px sticky header.
+- `FadeRise` (reduced-motion safe), tokens only, `max-w-content` + `leading-relaxed`.
+- `page.tsx` metadata title = owner's exact string `"Terms and Conditions | Foshan Furniture"`;
+  description derived from the export's own clause headings (201 chars → trim in SEO pass).
+- **No images on this screen** — its only hosted URLs were the shared FOSHAN logo (skipped per
+  DESIGN §2 precedent); WebP conversion skipped, `public/.raw/` never created.
+- **Export's inline TOC scroll-spy script deliberately NOT ported** (static initial state on
+  clause 1) — owner to request if wanted.
+
+### Footer link
+
+The dead `<a href="#terms">Terms</a>` became `<Link href="/terms">Terms and Conditions</Link>` —
+same hover classes as its siblings plus `inline-flex min-h-11 items-center` + full-opacity
+`focus-visible:ring-ring` (avoids the recorded `/50` contrast LOW). Live-measured at
+localhost:3000: **145×44px**, charcoal/stone 13.7:1, hover brand-red/stone 5.72:1 — both AA.
+`Privacy` stays a `#privacy` anchor until its page ships.
+
+### QA chain — each sub-agent ran EXACTLY ONCE (no re-deploys, no fix-and-check loops)
+
+**frontend-auditor (1 run) — 0 CRITICAL / 2 HIGH / 2 MEDIUM / 4 LOW:**
+
+| # | Sev | Finding | Action |
+|---|---|---|---|
+| 1 | HIGH | No `<article>` in TermsContent (build spec wants `<article>` + `<section>`) | **FIXED:** clause document body column wrapped in `<article>`; bands/clauses stay `<section>` |
+| 2 | MEDIUM | TOC active state colour-only, no `aria-current` (owner suggested `"page"`) | **FIXED:** `aria-current="location"` on the static clause-1 link — auditor ruled `"page"` ARIA-**incorrect** for same-page fragments; scroll-spy port must use `location` too |
+| 3 | MEDIUM | TOC links lack the repo-standard focus ring (UA default passed 2.4.7 but diverged) | **FIXED:** added `focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none` |
+| 4 | HIGH | Footer `#privacy` is a dead fragment (no route, no target) — pre-existing | **DEFERRED (owner):** real fix = build the Privacy screen (the explicit "next" task); pairs with finding 6 |
+| 5 | LOW | Band h1 `text-3xl md:text-4xl` ≠ ContactHero's `text-5xl md:text-6xl` | Verified export-driven (ivory band vs stone band) — intentional, no change |
+| 6 | LOW | Privacy anchor lacks 44px/focus treatment | Deferred with #4 (fix together when `/privacy` ships) |
+| 7 | LOW | Meta description 201 chars (>160) | Deferred to SEO pass |
+| 8 | LOW | Sticky TOC sits inside FadeRise's transform | Scroll-tested during dev check — sticky works post-reveal |
+
+Passed explicitly: one `<h1>` → 7×`<h2>` (no skips), one `<main>`, `scroll-mt-24` vs 64/81px
+header, TOC `min-h-11`, footer `Link`/`href`/44px/ring + contrast math, tokens-only, no
+horizontal scroll at 360px, `MotionConfig reducedMotion="user"`, server component + static
+metadata, placeholders untouched, legal row/social integrity.
+
+**security-risk-assessor (1 run) — 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW — passed, ship as-is:**
+
+- **No secrets/PII/env values** in the three files (repo-wide grep `sk_`/`eyJ`/`SERVICE_ROLE`/…
+  → 0 matches; no `process.env` in scope; no tracked `.env`; git history clean).
+- **Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`/`new Function` repo-wide** — clause bodies
+  are static JSX text nodes; no markdown/HTML pipeline exists to bypass.
+- Only interpolated `href` is `#${clause.id}` fed by the hard-coded `as const` array — not
+  exploitable. **Watch item:** if clause ids ever become CMS-sourced, sanitise `^[a-z0-9-]+$`.
+- `/terms` Link = literal internal path (no open-redirect); no `target="_blank"` here (Footer's
+  two externals both carry `rel="noopener noreferrer"`); static `metadata` export (no params);
+  no Supabase/cookies/localStorage/fetch/server-actions; no new dependency → no supply-chain
+  surface; static prerender with no session/PII state.
+- LOWs all non-security and already tracked: dead `#privacy` (= auditor HIGH-4), TOC fragment
+  hrefs (watch item above), 201-char description (= auditor LOW-7).
+
+### Verification (2026-12-15, after the QA fixes)
+
+- `pnpm exec tsc --noEmit` → exit 0
+- `pnpm lint` → exit 0
+- `pnpm build` → pass (Next.js 16.5.1 Turbopack, 11/11 pages, `/terms` ○ static)
+- `pnpm dev` → `curl http://localhost:3000/terms` → **HTTP 200** → server stopped
+  (`SERVER_STOPPED`, port swept); Playwright confirmed the footer link (145×44px, `href=/terms`)
+  and the band/TOC/clauses layout
+
+### Next steps — Privacy Policy next?
+
+1. **Privacy Policy screen** (`/privacy`) — resolves the dead `#privacy` anchor (auditor HIGH-4)
+   and lets both legal-row links get the identical 44px/focus treatment (LOW-6). Needs a Stitch
+   export or owner copy; same static-placeholder pattern as `/terms`.
+2. **Owner content for `/terms`:** clause legal copy replacing `[TERMS AND CONDITIONS CONTENT HERE]`
+   and the real `[EFFECTIVE DATE HERE]` value.
+3. **Scroll-spy decision:** port the export's TOC scroll-spy (using `aria-current="location"`,
+   MEDIUM-2) or keep the static initial state.
+4. **SEO pass:** trim the 201-char description (LOW-7), add `openGraph`/canonical, align the
+   metadata title pattern with sibling screens.

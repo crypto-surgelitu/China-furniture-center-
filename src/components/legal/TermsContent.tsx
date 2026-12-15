@@ -67,8 +67,11 @@ export function TermsContent() {
                       <a
                         key={clause.id}
                         href={`#${clause.id}`}
+                        /* "location" (not "page") marks position within this
+                           document — ARIA-correct for same-page fragments. */
+                        aria-current={index === 0 ? "location" : undefined}
                         className={cn(
-                          "-ml-px flex min-h-11 items-center border-l-2 py-2 pl-4 text-sm transition-colors duration-200",
+                          "-ml-px flex min-h-11 items-center border-l-2 py-2 pl-4 text-sm transition-colors duration-200 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
                           index === 0
                             ? "border-primary font-medium text-primary"
                             : "border-transparent text-muted-foreground hover:text-primary",
@@ -81,7 +84,9 @@ export function TermsContent() {
                 </div>
               </aside>
 
-              <div className="space-y-14 lg:col-span-8 lg:col-start-5">
+              {/* The legal document body is the self-contained composition →
+                  <article> (audit finding #1); clauses stay <section>s. */}
+              <article className="space-y-14 lg:col-span-8 lg:col-start-5">
                 {clauses.map((clause, index) => (
                   <section
                     key={clause.id}
@@ -101,7 +106,7 @@ export function TermsContent() {
                     </div>
                   </section>
                 ))}
-              </div>
+              </article>
             </div>
           </div>
         </FadeRise>
