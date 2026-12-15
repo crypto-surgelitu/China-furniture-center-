@@ -8,6 +8,24 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-15 — Phase 3.4: first staff account, admin CRUD read action, gitignored credentials file
+
+**Decision:** Three Phase 3.4 decisions, per owner directive:
+
+1. **First staff account created through the local bootstrap script.** `scripts/create-admin.mjs` was executed with `SUPABASE_URL` derived from `NEXT_PUBLIC_SUPABASE_URL` (the script requires `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`; `.env.local` held the service-role key but not the `SUPABASE_URL` name). The script remains untracked (`/scripts` gitignored) and was run through a temporary runner outside the repository, so no secret was added to the repo.
+2. **Bootstrap credentials live only in a gitignored file.** The script's one-time output (email + generated password) is written to `docs/ADMIN-CREDENTIALS.md`, which is explicitly gitignored and never staged; the password is never logged or echoed elsewhere. The password must be rotated after first login. TOTP enrollment is still required before sign-in (the AAL2 guard refuses password-only sessions).
+3. **`getEnquiries()` is a staff-gated server action that delegates to the existing query.** Server actions are normally reserved for mutations (AGENTS.md §8); the owner's admin contract requires an action for the dashboard. It calls `requireStaff()` first and returns `listAdminEnquiries({})`, whose Zod row schema validates the output boundary. No public surface is added.
+
+**Reason:** The admin panel needs a real staff identity to exercise the AAL2 guard, and the owner explicitly requested the four admin CRUD contracts plus the credentials record.
+
+**Alternatives:** Keep the admin user uncreated until a dashboard exists (rejected: login/AAL2 cannot be verified); store credentials in `.env.local` only (rejected: the generated password is not an application variable and would be lost); duplicate the enquiry read inside the action instead of delegating (rejected: two read paths and two Zod boundaries).
+
+**Impact:** Data only (1 `auth.users` row, 1 `admin_users` row, 1 `staff.create` audit row; no schema change). Code: `src/features/enquiries/actions.ts` (`getEnquiries`). Docs: `docs/API.md` §7/§14, `docs/TASKS.md` §7, `.gitignore` (`docs/ADMIN-CREDENTIALS.md`). No UI files touched.
+
+**Status:** accepted.
+
+---
+
 ## 2026-12-15 — Phase 3.2 security-risk-assessor remediation: dual-key enquiry rate limit, webhook recipient binding, verifier hardening
 
 **Decision:** The single Phase 3.2 security-risk-assessor run (1 CRITICAL / 1 HIGH / 3 MEDIUM / 3 LOW / 6 INFO) was remediated in-session per the owner's fix threshold (CRITICAL/HIGH/MEDIUM fixed; LOW deferred to the Phase 3 final cleanup pass; no re-deploy of the assessor). Four decisions were taken:
@@ -15,7 +33,7 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 1. **C-1 — enquiry rate limit is now dual-key.** The Phase 3.1 "single canonical key" (last 9 phone digits) meant the email address was never counted (`phone` is NOT NULL, so the `COALESCE` fallback was dead code): the same email with different phone numbers bypassed the quota entirely. `20261216040000_phase3_rate_limit_dual_key` replaces the trigger: 5 inserts per 10 minutes **per phone key AND per normalised email key**, one `pg_advisory_xact_lock` per key (hash seeds 1 and 2 keep the domains separate), + index `enquiries_email_key_created_idx`. The per-IP limiter + Turnstile deferral stands (both land in hardening), but the DB backstop no longer has the email blind spot.
 2. **Webhook hardening (M-1, M-3).** IP allowlist parsing is strict canonical dotted-quad IPv4 (hex/whitespace/leading-zero forms rejected); when a Brevo payload names the recipient `email`, it must match the enquiry's visitor email or the business inbox (`site_settings.email`) — mismatches are acknowledged without a status change. Equal terminal ranks mean the first terminal event wins.
 3. **`record_enquiry_event` hardening (M-2).** The RPC verifies the enquiry exists for every call (no orphan audit rows) and `enquiry.status` is removed from the allowlist — staff status changes are audited by the `audit_enquiry_status_changes` trigger only.
-4. **H-1 (`scripts/create-admin.mjs` untracked because `/scripts` is gitignored) — OWNER DECIDED 2026-12-15: keep the script untracked/gitignored, run it locally only, and never `git add scripts/`.** The assessor's H-1 noted the script is absent from git history; the owner's explicit directive resolves it as an accepted local-only bootstrap tool (it stores no credentials itself; it reads `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` from the environment at runtime and prints the generated password once). Recorded in `docs/TASKS.md` §7. Run attempt on 2026-12-15 blocked: `.env.local` lacks `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, so `node --env-file=.env.local scripts/create-admin.mjs` exits 1 with `Missing environment: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.` — owner must add both keys locally and run the bootstrap (then verify in Supabase Dashboard → Authentication → Users and enroll TOTP before login).
+4. **H-1 (`scripts/create-admin.mjs` untracked because `/scripts` is gitignored) — OWNER DECIDED 2026-12-15: keep the script untracked/gitignored, run it locally only, and never `git add scripts/`.** The assessor's H-1 noted the script is absent from git history; the owner's explicit directive resolves it as an accepted local-only bootstrap tool (it stores no credentials itself; it reads `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` from the environment at runtime and prints the generated password once). Recorded in `docs/TASKS.md` §7. Run attempt on 2026-12-15 initially blocked: `.env.local` lacked both names, so `node --env-file=.env.local scripts/create-admin.mjs` exited 1 with `Missing environment: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.` — the Phase 3.4 bootstrap then succeeded by deriving `SUPABASE_URL` from `NEXT_PUBLIC_SUPABASE_URL` (see the Phase 3.4 entry above). TOTP enrollment is still required before sign-in.
 
 **Reason:** C-1 was proven exploitable anonymously against the live DB (same email, 6 different phones → 6 accepted); the remaining findings were concrete weaknesses in the webhook and audit RPC.
 

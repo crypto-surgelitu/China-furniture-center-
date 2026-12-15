@@ -8,9 +8,11 @@ import {
   enquiryStatusSchema,
   type EnquiryInput,
 } from "./schemas";
+import type { AdminEnquiry } from "./types";
 
 /**
- * Public enquiry submission + staff status updates (docs/API.md §3/§7).
+ * Public enquiry submission + staff status updates + the staff enquiry list
+ * (docs/API.md §3/§7).
  *
  * submitEnquiry is the only anonymous write surface:
  * 1. Zod validation (the DB checks are the backstop),
@@ -27,7 +29,7 @@ import {
 export type SubmitEnquiryResult = ActionResult<{ enquiryId: string | null }>;
 
 async function loadServerModules() {
-  const [supabase, envServer, cache, settingsQueries, brevo, auth] =
+  const [supabase, envServer, cache, settingsQueries, brevo, auth, enquiriesQueries] =
     await Promise.all([
       import("@/lib/supabase-server"),
       import("@/lib/env.server"),
@@ -35,6 +37,7 @@ async function loadServerModules() {
       import("@/features/settings/queries"),
       import("@/lib/brevo"),
       import("@/server/auth"),
+      import("./queries"),
     ]);
   return {
     createSupabaseServerClient: supabase.createSupabaseServerClient,
@@ -44,6 +47,7 @@ async function loadServerModules() {
     getSiteSettings: settingsQueries.getSiteSettings,
     sendEnquiryEmails: brevo.sendEnquiryEmails,
     requireStaff: auth.requireStaff,
+    listAdminEnquiries: enquiriesQueries.listAdminEnquiries,
   };
 }
 
@@ -206,4 +210,24 @@ export async function updateEnquiryStatus(
   invalidateTag("admin-enquiries");
 
   return success({ status: parsed.data.status });
+}
+
+export type GetEnquiriesResult = ActionResult<AdminEnquiry[]>;
+
+/**
+ * Staff-only enquiry list for the admin dashboard (Phase 3.4 owner contract).
+ * The read implementation stays in listAdminEnquiries() (queries.ts): it
+ * re-checks requireStaff() and validates every row with Zod before mapping.
+ * Server actions are normally reserved for mutations (AGENTS.md §8); this is
+ * a thin staff-gated read adapter for the admin client — recorded in
+ * docs/DECISIONS.md. There is no input to validate; the output boundary is
+ * validated by the query's row schema.
+ */
+export async function getEnquiries(): Promise<GetEnquiriesResult> {
+  const { requireStaff, listAdminEnquiries } = await loadServerModules();
+
+  const staff = await requireStaff();
+  if (!staff.ok) return staff;
+
+  return success(await listAdminEnquiries({}));
 }

@@ -28,6 +28,10 @@
 # credentials; its output must never be committed
 /scripts
 
+# generated admin credentials (Phase 3.4, owner directive 2026-12-15):
+# plaintext bootstrap credentials — never commit; rotate after first login
+docs/ADMIN-CREDENTIALS.md
+
 # debug
 npm-debug.log*
 yarn-debug.log*

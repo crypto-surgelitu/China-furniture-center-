@@ -159,7 +159,7 @@ const productInputSchema = z.object({
 
 ### `updateProduct(input)`
 
-`updateProductInputSchema` = `productId` (uuid) plus every create field optional. Cannot edit a soft-deleted product (`CONFLICT`); missing row → `NOT_FOUND`; merged price invariant → `VALIDATION` with `fieldErrors.oldPrice`. Invalidates the same tags.
+`updateProductInputSchema` = `productId` (uuid) plus every create field optional. Cannot edit a soft-deleted product (`CONFLICT`); missing row → `NOT_FOUND`; merged price invariant → `VALIDATION` with `fieldErrors.oldPrice`. Invalidates the same tags. Phase 3.4 verification: every editable `products` column is covered (name, slug, category, sub-category, price, old price, description, image_url, specification, availability, featured, status↔is_published); `deleted_at` and the timestamps are system-managed, and `product_images` gallery writes remain the separate upload flow (§9, not implemented).
 
 ### `deleteProduct(productId: string)`
 
@@ -250,7 +250,15 @@ Same shape plus `categoryId`. Renaming does not change the slug unless `slug` is
 - `NOT_FOUND` when the enquiry does not exist; `INTERNAL` otherwise. Invalidates the `admin-enquiries` tag.
 - Does not send an automatic customer email; staff contact the visitor directly.
 
-No action exposes an enquiry list publicly. Admin reads go through `src/features/enquiries/queries.ts` (`listAdminEnquiries({ status?, limit? })`), which calls `requireStaff()` first and returns `[]` for non-staff; the session client + RLS are the second line of defence.
+### `getEnquiries()`
+
+**Result:** `ActionResult<AdminEnquiry[]>`
+
+- Staff-only read adapter for the admin dashboard (Phase 3.4 owner contract): `requireStaff()` first, then `listAdminEnquiries({})` (newest first, all statuses).
+- No input parameters; the output boundary is validated by the Zod row schema inside `listAdminEnquiries` (invalid rows are skipped).
+- Server actions are normally reserved for mutations (AGENTS.md §8); this is the recorded exception for the admin client (docs/DECISIONS.md). Nothing is exposed publicly.
+
+No action exposes an enquiry list publicly. Admin reads go through `src/features/enquiries/queries.ts` (`listAdminEnquiries({ status?, limit? })`), which calls `requireStaff()` first and returns `[]` for non-staff; the session client + RLS are the second line of defence. `getEnquiries()` is the staff-only adapter used by the admin client.
 
 Email delivery events (`enquiries.email_status`) are written by the Brevo webhook (§9) and `submitEnquiry` only; they never change the workflow status.
 
@@ -449,7 +457,7 @@ The public form is the only anonymously writable surface. If Turnstile is enable
 | `signIn` / `signOut` | **Implemented** (Phase 3.2) — `src/server/auth-actions.ts`; Supabase Auth via @supabase/ssr httpOnly cookies; AAL2 MFA enforced + active `admin_users` check; generic failure message |
 | Product actions | **Implemented** (Phase 3.2) — `createProduct`, `updateProduct`, `deleteProduct` (soft), `setProductStatus`, `toggleFeatured`; all `requireStaff()`; audit via DB triggers. Not implemented: `bulkDeleteProducts`, `removeProductImage` |
 | Category actions | Not implemented (queries live: `getCategories`, `listCategoriesWithChildren`) |
-| Enquiry status action | **Implemented** (Phase 3.2) — `updateEnquiryStatus` (staff) + status-only audit trigger; `listAdminEnquiries` query live |
+| Enquiry actions | **Implemented** (Phase 3.4) — `updateEnquiryStatus` (staff) + status-only audit trigger; `getEnquiries()` staff-gated read adapter; `listAdminEnquiries` query live |
 | Settings action | **Implemented** (Phase 3.2) — `updateSiteSettings` (`requireStaff()`, update-only row, redacted audit trigger) |
 | Upload route | Not implemented |
 | Health route | Not implemented |

@@ -415,7 +415,7 @@ Default deny applies to every operation not listed. The SQL tests in `supabase/t
 - Inserts the three launch categories: Home Furniture, Office Furniture, Outdoor & More, with empty sub-categories.
 - Inserts the single `site_settings` row with empty values.
 - May insert clearly labelled sample products for local UI work only. They must use sample names and placeholder prices, never real client data or fabricated awards/statistics.
-- Does not create staff auth users. The first owner is created manually in Supabase Auth and mapped in `admin_users`; the exact steps go in `README.md`.
+- Does not create staff auth users. Staff accounts are created through the local bootstrap script `scripts/create-admin.mjs` (untracked/gitignored per owner directive; run locally with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`; it calls the Supabase Auth Admin API and maps the `admin_users` row). The first staff account was created this way on 2026-12-15; TOTP MFA must be enrolled before sign-in (AAL2). Seed data never creates auth users.
 
 ---
 
