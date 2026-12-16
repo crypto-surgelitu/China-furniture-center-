@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { z } from "zod";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -208,13 +209,18 @@ export function LoginForm() {
           </Button>
         </div>
         <div className="pt-1 text-center">
-          {/* Inert by design: no password-reset flow exists in DESIGN §9 (no
-              destination, so no href — a "#" link would be a dead link).
-              Owner decision needed to add recovery (Supabase reset email +
-              route + action); tracked in docs/TASKS.md §7. */}
-          <span className="inline-flex min-h-11 items-center justify-center text-sm text-foreground">
+          {/* Phase 3.13: the link is live — /admin/login/forgot-password
+              renders the reset-request screen. Its submit action is still
+              NEEDS-BACKEND (docs/TASKS.md §6). The post-password TOTP
+              redirect (→ /admin/login/totp) cannot be wired yet: signIn()
+              hard-redirects to /admin/dashboard server-side and exposes no
+              AAL/factor signal (also flagged in docs/TASKS.md §6). */}
+          <Link
+            href="/admin/login/forgot-password"
+            className="inline-flex min-h-11 items-center justify-center text-sm text-foreground transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+          >
             Forgot password?
-          </span>
+          </Link>
         </div>
       </form>
     </div>
