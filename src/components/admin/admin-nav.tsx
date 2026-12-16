@@ -35,7 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, built: true },
   { label: "Products", href: "/admin/products", icon: Package, built: true },
   { label: "Categories", href: "/admin/categories", icon: Tags, built: true },
-  { label: "Enquiries", href: "/admin/enquiries", icon: Mail, built: false },
+  { label: "Enquiries", href: "/admin/enquiries", icon: Mail, built: true },
   { label: "Settings", href: "/admin/settings", icon: Settings, built: false },
 ];
 

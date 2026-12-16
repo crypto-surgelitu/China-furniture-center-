@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { AdminEnquiry } from "@/features/enquiries/types";
 
 import { AdminCard } from "./admin-card";
@@ -39,10 +41,12 @@ export function RecentEnquiriesTable({
         <h2 className="font-heading text-2xl tracking-tight text-charcoal">
           Recent enquiries
         </h2>
-        {/* Inert: /admin/enquiries has no route yet (docs/TASKS.md §7). */}
-        <span className="text-xs font-medium tracking-label text-taupe">
+        <Link
+          href="/admin/enquiries"
+          className="inline-flex min-h-11 items-center text-xs font-medium tracking-label text-charcoal transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+        >
           View all
-        </span>
+        </Link>
       </div>
       {enquiries.length === 0 ? (
         <p className="p-6 text-sm text-taupe">No enquiries yet</p>
