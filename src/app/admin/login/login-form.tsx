@@ -2,21 +2,24 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn } from "@/server/auth-actions";
 
 /**
- * Admin login form (client leaf; the page wrapper is a server component so
+ * Admin login card (client leaf; the page wrapper is a server component so
  * the server-action import stays out of the page's prerender graph). One
- * generic error message — no account enumeration. On success signIn sets the
- * httpOnly session cookies and redirects to /admin/dashboard.
+ * generic error message in the export's brand-red banner — no account
+ * enumeration. On success signIn sets the httpOnly session cookies and
+ * redirects to /admin/dashboard, so the promise never resolves.
  */
 
 export function LoginForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,26 +38,54 @@ export function LoginForm() {
         setErrorMessage(result.error.message);
         setPending(false);
       }
-      // Success never returns: signIn redirects to /admin/dashboard.
-    } catch {
+      // Success never resolves: signIn ends in redirect(), which rejects the
+      // action promise with a NEXT_REDIRECT digest the router handles itself
+      // (verified live: "NEXT_REDIRECT;push;/admin/dashboard;307;").
+    } catch (error) {
+      const digest =
+        typeof error === "object" && error !== null && "digest" in error
+          ? String((error as { digest?: unknown }).digest)
+          : "";
+      if (digest.startsWith("NEXT_REDIRECT")) {
+        // Navigation to /admin/dashboard is already in flight — re-enable
+        // defensively only (never show a failure for a successful sign-in).
+        setPending(false);
+        return;
+      }
       setErrorMessage("Sign-in failed. Please try again.");
       setPending(false);
     }
   }
 
   return (
-    <div className="w-full max-w-md rounded-lg border border-border bg-background p-8 md:p-10">
-      <h1 className="mb-2 font-heading text-3xl tracking-tight text-foreground">
-        Admin sign in
-      </h1>
-      <p className="mb-8 text-sm text-foreground">
-        Staff access only.
-      </p>
-      <form onSubmit={handleSubmit} className="space-y-6">
+    <div className="w-full max-w-md rounded-lg border border-hairline bg-stone p-8 sm:p-10">
+      <div className="mb-8">
+        <p className="mb-2 text-xs font-medium tracking-label text-foreground">
+          ADMIN
+        </p>
+        <h1 className="font-heading text-3xl tracking-tight text-charcoal">
+          Sign in
+        </h1>
+      </div>
+
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="mb-6 flex items-center gap-2.5 rounded-lg border border-hairline border-l-2 border-l-brand-red bg-ivory px-4 py-3"
+        >
+          <CircleAlert
+            className="size-4 shrink-0 text-brand-red"
+            aria-hidden="true"
+          />
+          <p className="text-sm text-brand-red">{errorMessage}</p>
+        </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div>
           <label
             htmlFor="email"
-            className="mb-2 block text-xs font-medium uppercase tracking-label text-foreground"
+            className="mb-2 block text-xs font-medium tracking-label text-charcoal"
           >
             Email
           </label>
@@ -64,37 +95,69 @@ export function LoginForm() {
             type="email"
             autoComplete="email"
             required
-            className="min-h-11 bg-background"
+            placeholder="name@foshanfurniture.com"
+            className="h-11 bg-ivory px-3.5 placeholder:text-taupe"
           />
         </div>
         <div>
           <label
             htmlFor="password"
-            className="mb-2 block text-xs font-medium uppercase tracking-label text-foreground"
+            className="mb-2 block text-xs font-medium tracking-label text-charcoal"
           >
             Password
           </label>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            className="min-h-11 bg-background"
-          />
+          <div className="relative">
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              placeholder="Enter your password"
+              className="h-11 bg-ivory pl-3.5 pr-11 placeholder:text-taupe"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-taupe transition-colors duration-200 hover:text-charcoal"
+            >
+              {showPassword ? (
+                <EyeOff className="size-5" aria-hidden="true" />
+              ) : (
+                <Eye className="size-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
-        <Button
-          type="submit"
-          disabled={pending}
-          className="min-h-11 w-full text-xs font-medium uppercase tracking-label"
-        >
-          {pending ? "Signing in…" : "Sign in"}
-        </Button>
-        {errorMessage ? (
-          <p role="alert" className="text-sm text-primary">
-            {errorMessage}
-          </p>
-        ) : null}
+        <div className="pt-2">
+          <Button
+            type="submit"
+            disabled={pending}
+            className="h-11 w-full tracking-label"
+          >
+            {pending ? (
+              <>
+                <LoaderCircle
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                Signing in…
+              </>
+            ) : (
+              "Sign in"
+            )}
+          </Button>
+        </div>
+        <div className="pt-1 text-center">
+          {/* Inert by design: no password-reset flow exists in DESIGN §9 (no
+              destination, so no href — a "#" link would be a dead link).
+              Owner decision needed to add recovery (Supabase reset email +
+              route + action); tracked in docs/TASKS.md §7. */}
+          <span className="inline-flex min-h-11 items-center justify-center text-sm text-foreground">
+            Forgot password?
+          </span>
+        </div>
       </form>
     </div>
   );
