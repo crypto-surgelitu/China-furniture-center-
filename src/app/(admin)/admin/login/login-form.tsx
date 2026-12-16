@@ -36,11 +36,13 @@ export function LoginForm() {
 
       if (!result.ok) {
         setErrorMessage(result.error.message);
-        setPending(false);
       }
       // Success never resolves: signIn ends in redirect(), which rejects the
       // action promise with a NEXT_REDIRECT digest the router handles itself
-      // (verified live: "NEXT_REDIRECT;push;/admin/dashboard;307;").
+      // (verified live: "NEXT_REDIRECT;push;/admin/dashboard;307;"). The
+      // reset below therefore only runs if the action ever resolves —
+      // including a hypothetical ok:true without redirect (stuck-button guard).
+      setPending(false);
     } catch (error) {
       const digest =
         typeof error === "object" && error !== null && "digest" in error
@@ -70,11 +72,13 @@ export function LoginForm() {
 
       {errorMessage ? (
         <div
+          id="login-error"
           role="alert"
           className="mb-6 flex items-center gap-2.5 rounded-lg border border-hairline border-l-2 border-l-brand-red bg-ivory px-4 py-3"
         >
           <CircleAlert
             className="size-4 shrink-0 text-brand-red"
+            strokeWidth={1.5}
             aria-hidden="true"
           />
           <p className="text-sm text-brand-red">{errorMessage}</p>
@@ -96,6 +100,8 @@ export function LoginForm() {
             autoComplete="email"
             required
             placeholder="name@foshanfurniture.com"
+            aria-invalid={errorMessage ? true : undefined}
+            aria-describedby={errorMessage ? "login-error" : undefined}
             className="h-11 bg-ivory px-3.5 placeholder:text-taupe"
           />
         </div>
@@ -114,18 +120,24 @@ export function LoginForm() {
               autoComplete="current-password"
               required
               placeholder="Enter your password"
+              aria-invalid={errorMessage ? true : undefined}
+              aria-describedby={errorMessage ? "login-error" : undefined}
               className="h-11 bg-ivory pl-3.5 pr-11 placeholder:text-taupe"
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-taupe transition-colors duration-200 hover:text-charcoal"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-taupe transition-colors duration-200 hover:text-charcoal focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               {showPassword ? (
-                <EyeOff className="size-5" aria-hidden="true" />
+                <EyeOff
+                  className="size-5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
               ) : (
-                <Eye className="size-5" aria-hidden="true" />
+                <Eye className="size-5" strokeWidth={1.5} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -134,12 +146,14 @@ export function LoginForm() {
           <Button
             type="submit"
             disabled={pending}
+            aria-busy={pending}
             className="h-11 w-full tracking-label"
           >
             {pending ? (
               <>
                 <LoaderCircle
                   className="size-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.5}
                   aria-hidden="true"
                 />
                 Signing in…
