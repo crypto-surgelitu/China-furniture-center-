@@ -997,3 +997,60 @@ NOT staged: .opencode/prompts/backend.md (pre-existing), docs/TASKS.md + this fi
 - Final verification after last edit: tsc --noEmit 0, lint 0, build 24/24.
 - Re-staged the owner list after the QA fixes; docs/TASKS.md + frontend-edits.md +
   src/config/site.ts (comment-only) remain UNstaged per owner directive.
+
+## Phase 3.5 — Admin login, resumed session + second QA pass (appended 2026-12-16)
+
+### Task and reconciliation
+Replicate the Stitch Admin Login export on `/admin/login`, wire `signIn()`,
+Playwright-verify UI / invalid-login error / valid-login redirect, stage without
+commit. This session was interrupted mid-flight; the owner's commit `bbb01a0`
+completed Steps 2–4 (login files + NEXT_REDIRECT fix + `phase3.5-01…04`
+screenshots), so the resume verified and hardened rather than duplicated.
+Canonical screenshots confirmed on disk: 01 1440×1307, 02 1440×1377,
+03 1440×1195, 04 390×1803. The row-346 `phase3.5-02` working-tree anomaly was
+resolved here (`git checkout --` restored the committed 109,763 B proof).
+`public/.raw/` and temp crops were already cleaned; the temp export static
+server on :8099 was killed. TOTP bypass confirmed untouched
+(`BYPASS_AAL2_TEMPORARILY = true` in both server files; `git diff HEAD --
+src/server/` = none).
+
+### QA chain (both auditors; frontend re-verified ONCE — cap reached)
+- frontend-auditor run 1: 0 CRITICAL / 0 HIGH / 4 MEDIUM / 5 LOW.
+- security-risk-assessor: 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW / 1 INFO.
+  The MEDIUM (no app-layer rate limit on `signIn`) is backend-owned
+  (`src/server/auth-actions.ts`) and already recorded in TASKS.md row 341;
+  all LOWs already recorded in rows 341/343 — no new handoffs.
+- In-scope fixes applied, then re-verified by frontend-auditor run 2:
+  **7/7 PASS, 0 regressions** — focus-visible rings (show-password toggle +
+  both header links, Footer/Input token pattern), `id="login-error"` +
+  conditional `aria-invalid`/`aria-describedby` on both inputs (live a11y
+  snapshot shows `[invalid]` on both fields after a failed sign-in), logo
+  Link `p-1` → 48px hit area (DESIGN §10), `strokeWidth={1.5}` on all five
+  Lucide icons (DESIGN §6), stuck-button guard (`setPending(false)` out of
+  the `!result.ok` branch), `aria-busy={pending}`, metadata `description`,
+  stale route-group comment corrected. This closes the owner's deferred
+  LOWs 1–3 from TASKS.md row 342.
+- Deliberately unchanged: title-case labels (per the Stitch export —
+  documented deviation vs the repo's uppercase forms) and the NEXT_REDIRECT
+  digest swallow (owner-verified live; narrow-to-allowlist noted for future
+  Next.js upgrades).
+
+### Verification (real output)
+- `pnpm exec tsc --noEmit` → 0 errors; `pnpm lint` → clean (after every
+  edit round).
+- `pnpm build` NOT run: a concurrent dev server plus the owner's in-flight
+  route-group move would make the result meaningless (owner's row 342
+  records tsc/lint green for this task).
+- `pnpm test`: no script exists.
+- Playwright re-check after fixes: invalid login renders the generic banner
+  and `[invalid]` fields; page renders with no console errors from these files.
+
+### Staged (no commit, no push)
+- `src/app/(admin)/admin/login/page.tsx` + `login-form.tsx` — the owner's
+  stage-list path `src/app/admin/login/` no longer exists (staged route-group
+  rename), so the current `(admin)` path was staged; content includes the QA
+  fixes above.
+- `docs/TASKS.md` two session rows appended (unstaged, alongside the owner's
+  in-flight edits).
+- NOT touched: `src/server/**`, the owner's untracked `(admin)`/`(public)`
+  layouts and root `layout.tsx`, and the untracked `phase3.5b-*` screenshots.
