@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Product } from "@/features/products/types";
 
 import { normalizePublicImagePath } from "@/lib/utils";
@@ -20,10 +21,12 @@ export function RecentProductsList({ products }: { products: Product[] }) {
         <h2 className="font-heading text-2xl tracking-tight text-charcoal">
           Recently added products
         </h2>
-        {/* Inert: /admin/products has no route yet (docs/TASKS.md §7). */}
-        <span className="text-xs font-medium tracking-label text-taupe">
+        <Link
+          href="/admin/products"
+          className="text-xs font-medium tracking-label text-taupe transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+        >
           View all
-        </span>
+        </Link>
       </div>
       {products.length === 0 ? (
         <p className="p-6 text-sm text-taupe">No products found</p>

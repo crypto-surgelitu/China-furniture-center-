@@ -33,7 +33,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, built: true },
-  { label: "Products", href: "/admin/products", icon: Package, built: false },
+  { label: "Products", href: "/admin/products", icon: Package, built: true },
   { label: "Categories", href: "/admin/categories", icon: Tags, built: false },
   { label: "Enquiries", href: "/admin/enquiries", icon: Mail, built: false },
   { label: "Settings", href: "/admin/settings", icon: Settings, built: false },

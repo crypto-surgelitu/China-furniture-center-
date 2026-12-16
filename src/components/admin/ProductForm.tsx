@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { z } from "zod";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -151,12 +152,15 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-8 md:space-y-10">
       <div className="space-y-4 border-b border-hairline pb-6">
-        {/* Inert per repo precedent: /admin/products (list) has no route yet —
-            never link a route that would notFound() (docs/TASKS.md §7). */}
-        <span className="inline-flex min-h-11 items-center gap-2 text-sm text-taupe">
+        {/* /admin/products exists since Phase 3.8 — the back control is a
+            real link again (it was inert while the list had no route). */}
+        <Link
+          href="/admin/products"
+          className="inline-flex min-h-11 items-center gap-2 text-sm text-taupe transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+        >
           <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" />
           Back to Products
-        </span>
+        </Link>
         <h1 className="font-heading text-3xl tracking-tight text-charcoal">
           Add / Edit product
         </h1>

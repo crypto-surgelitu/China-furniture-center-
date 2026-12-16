@@ -110,7 +110,7 @@ async function DashboardData() {
         <Link
           href="/admin/products/new"
           className={buttonVariants({
-            className: "h-auto px-5 py-2.5 tracking-label",
+            className: "min-h-11 px-5 py-2.5 tracking-label",
           })}
         >
           <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
