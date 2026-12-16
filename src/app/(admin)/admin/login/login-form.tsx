@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,14 +16,15 @@ import { signIn } from "@/server/auth-actions";
 /**
  * Admin login card (client leaf; the page wrapper is a server component so
  * the server-action import stays out of the page's prerender graph). Phase
- * 3.12: RHF + zodResolver per the docs/DECISIONS.md "Admin Forms Standard" —
- * `loginSchema` is a client MIRROR of the server's non-exported `signInSchema`
- * (src/server/auth-actions.ts, backend-owned — keep the two in sync): the
- * server validates again, so this copy is UX only. Field-level errors render
- * in-page from `formState.errors` (`noValidate` + kept `required` semantics),
- * while sign-in failures keep the ONE generic brand-red banner — no account
- * enumeration. On success signIn sets the httpOnly session cookies and
- * redirects to /admin/dashboard, so the promise never resolves.
+ * 3.13c: `signIn(email, password)` RETURNS the AAL signal instead of
+ * navigating — `{ success: true, redirectTo }` sends password-only sign-ins
+ * of MFA-enrolled staff to the TOTP challenge and everyone else to the admin
+ * dashboard (owner brief STEP 3). `loginSchema` is a client MIRROR of the
+ * server's non-exported `signInSchema` (src/server/auth-actions.ts,
+ * backend-owned — keep the two in sync): the server validates again, so this
+ * copy is UX only. Field-level errors render in-page from `formState.errors`
+ * (`noValidate` + kept `required` semantics), while sign-in failures keep the
+ * ONE generic banner — no account enumeration.
  */
 
 const loginSchema = z.object({
@@ -42,6 +44,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export function LoginForm() {
+  const router = useRouter();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -61,31 +64,29 @@ export function LoginForm() {
     setErrorMessage(null);
 
     try {
-      const result = await signIn({
-        email: values.email,
-        password: values.password,
-      });
+      const result = await signIn(values.email, values.password);
 
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-      }
-      // Success never resolves: signIn ends in redirect(), which rejects the
-      // action promise with a NEXT_REDIRECT digest the router handles itself
-      // (verified live: "NEXT_REDIRECT;push;/admin/dashboard;307;"). The
-      // reset below therefore only runs if the action ever resolves —
-      // including a hypothetical ok:true without redirect (stuck-button guard).
-      setPending(false);
-    } catch (error) {
-      const digest =
-        typeof error === "object" && error !== null && "digest" in error
-          ? String((error as { digest?: unknown }).digest)
-          : "";
-      if (digest.startsWith("NEXT_REDIRECT")) {
-        // Navigation to /admin/dashboard is already in flight — re-enable
-        // defensively only (never show a failure for a successful sign-in).
+      if (!result.success) {
+        // One generic message for every failure mode (wrong email, wrong
+        // password, rate limit) — no account enumeration.
+        setErrorMessage(result.error);
         setPending(false);
         return;
       }
+
+      // Phase 3.13c: signIn returns the AAL signal instead of navigating.
+      // MFA-enrolled staff land on the TOTP challenge; everyone else on the
+      // admin dashboard (owner brief STEP 3). NOTE: the action's own
+      // DASHBOARD_REDIRECT constant is '/staff/dashboard', which has no
+      // route — the brief mandates /admin/dashboard (flagged in
+      // docs/TASKS.md §6).
+      if (result.redirectTo === "/admin/login/totp") {
+        router.push("/admin/login/totp");
+        return;
+      }
+      router.push("/admin/dashboard");
+    } catch {
+      // Transport failure only — the message stays generic (AGENTS.md §7).
       setErrorMessage("Sign-in failed. Please try again.");
       setPending(false);
     }

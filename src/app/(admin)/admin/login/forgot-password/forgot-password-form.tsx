@@ -1,26 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { z } from "zod";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { sendPasswordResetEmail } from "@/server/auth-actions";
 
 /**
- * Forgot-password request form (Phase 3.13). RHF + zodResolver per the
- * docs/DECISIONS.md "Admin Forms Standard".
- *
- * ⚠️ NEEDS-BACKEND (docs/TASKS.md §6, Phase 3.13): `sendPasswordResetEmail`
- * does NOT exist in src/server/auth-actions.ts (it holds signIn/signOut only),
- * so the submit button is DISABLED and the seam below is empty. The form must
- * never show the generic "reset link sent" message until a real send happens —
- * claiming an email that was never sent is forbidden (AGENTS.md §2.4 and the
- * Phase 3.2 mock ethics). When the action lands: enable the button and call
- * `sendPasswordResetEmail(values.email)` in onSubmit, then show the message.
+ * Forgot-password request form (Phase 3.13, wired in 3.13c). RHF +
+ * zodResolver per the docs/DECISIONS.md "Admin Forms Standard"; submit calls
+ * the live `sendPasswordResetEmail(email)` staff action, which answers with
+ * ONE generic message for every outcome (no account enumeration) — the
+ * contract's own message is rendered verbatim. Errors (rate limit, invalid
+ * email) render in the brand-red banner.
  */
 
 const forgotPasswordSchema = z.object({
@@ -39,6 +37,10 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export function ForgotPasswordForm() {
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const {
     register,
     handleSubmit,
@@ -48,9 +50,24 @@ export function ForgotPasswordForm() {
     defaultValues: { email: "" },
   });
 
-  async function onSubmit() {
-    // NEEDS-BACKEND seam: call sendPasswordResetEmail(values.email) here and
-    // then render the generic confirmation message. See the header comment.
+  async function onSubmit(values: ForgotPasswordValues) {
+    if (pending) return;
+    setPending(true);
+    setErrorMessage(null);
+    setSent(null);
+    try {
+      const result = await sendPasswordResetEmail(values.email);
+      if (!result.success) {
+        setErrorMessage(result.error);
+        return;
+      }
+      setSent(result.message);
+    } catch {
+      // Transport failure only — the message stays generic (AGENTS.md §7).
+      setErrorMessage("Your request could not be sent. Please try again shortly.");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -63,6 +80,33 @@ export function ForgotPasswordForm() {
           Forgot password
         </h1>
       </div>
+
+      {sent ? (
+        <div
+          role="status"
+          className="mb-6 flex items-start gap-2.5 rounded-lg border border-hairline border-l-2 border-l-brand-red bg-ivory px-4 py-3"
+        >
+          <CircleCheck
+            className="mt-0.5 size-4 shrink-0 text-charcoal"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-sm text-charcoal">{sent}</p>
+        </div>
+      ) : null}
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="mb-6 flex items-start gap-2.5 rounded-lg border border-hairline border-l-2 border-l-brand-red bg-ivory px-4 py-3"
+        >
+          <CircleAlert
+            className="mt-0.5 size-4 shrink-0 text-brand-red"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-sm text-brand-red">{errorMessage}</p>
+        </div>
+      ) : null}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
@@ -88,10 +132,22 @@ export function ForgotPasswordForm() {
         <div className="pt-2">
           <Button
             type="submit"
-            disabled
+            disabled={pending}
+            aria-busy={pending}
             className="h-11 w-full tracking-label"
           >
-            Send reset link
+            {pending ? (
+              <>
+                <LoaderCircle
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                Sending…
+              </>
+            ) : (
+              "Send reset link"
+            )}
           </Button>
         </div>
         <div className="pt-1 text-center">

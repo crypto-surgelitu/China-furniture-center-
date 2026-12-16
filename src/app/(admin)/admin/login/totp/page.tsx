@@ -1,16 +1,27 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
+
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 import { TotpForm } from "./totp-form";
 
 /**
- * TOTP challenge screen (Phase 3.13, DESIGN.md §9 auth flow) — the 6-digit
- * verification step after a successful password sign-in. Same chrome as the
- * login screen. Reachable with a live (AAL1) session, which is its flow
- * state; the verify action is missing — see the form's NEEDS-BACKEND note
- * and docs/TASKS.md §6.
+ * TOTP challenge screen (Phase 3.13, wired in 3.13c) — the 6-digit
+ * verification step after a password sign-in (signIn returns redirectTo
+ * '/admin/login/totp' when the session is AAL1 with a verified factor).
+ * Same chrome as the login screen.
+ *
+ * The factorId is resolved SERVER-SIDE from the AAL1 session (owner brief,
+ * STEP 2.4: `supabase.auth.mfa.listFactors()`) and passed to the form.
+ * ⚠️ Documented deviation from AGENTS.md §4 (components call feature
+ * contracts, not Supabase): no factors contract exists in the auth actions,
+ * and this read is cookie-bound + server-rendered — only the single factorId
+ * string (exactly what verifyTotp accepts) crosses to the client. Flagged in
+ * docs/TASKS.md §7 so backend can hoist it into a contract later.
  */
 
 export const metadata: Metadata = {
@@ -19,6 +30,30 @@ export const metadata: Metadata = {
     "Staff two-factor verification for the Foshan Furniture Industry Limited admin panel.",
   robots: { index: false },
 };
+
+export const instant = false;
+
+async function TotpChallenge() {
+  await connection();
+
+  let factorId: string | null = null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.mfa.listFactors();
+    const factor =
+      data?.totp?.[0] ??
+      data?.all?.find(
+        (entry) => entry.factor_type === "totp" && entry.status === "verified",
+      ) ??
+      null;
+    factorId = factor?.id ?? null;
+  } catch {
+    // No session / auth unavailable: the form reports its own honest state.
+    factorId = null;
+  }
+
+  return <TotpForm factorId={factorId} />;
+}
 
 export default function TotpChallengePage() {
   return (
@@ -49,7 +84,9 @@ export default function TotpChallengePage() {
         </div>
       </header>
       <main className="flex flex-1 items-center justify-center px-6 py-12">
-        <TotpForm />
+        <Suspense fallback={<div className="h-96 w-full max-w-md" aria-hidden="true" />}>
+          <TotpChallenge />
+        </Suspense>
       </main>
     </>
   );

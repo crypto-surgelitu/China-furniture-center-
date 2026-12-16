@@ -1,26 +1,29 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { verifyTotp } from "@/server/auth-actions";
 
 /**
- * TOTP challenge form (Phase 3.13) — the 6-digit verification step after a
- * successful password sign-in. RHF + zodResolver per the docs/DECISIONS.md
+ * TOTP challenge form (Phase 3.13, wired in 3.13c) — the 6-digit verification
+ * step after a password sign-in. RHF + zodResolver per the docs/DECISIONS.md
  * "Admin Forms Standard"; the single formatted input uses
- * `autoComplete="one-time-code"` so authenticator/OTP autofill works.
+ * `autoComplete="one-time-code"` so authenticator/OTP autofill works. The
+ * factorId arrives as a prop, resolved server-side from the AAL1 session
+ * (page.tsx — see its AGENTS §4 deviation note).
  *
- * ⚠️ NEEDS-BACKEND (docs/TASKS.md §6, Phase 3.13): `verifyTotp(factorId, otp)`
- * does NOT exist in src/server/auth-actions.ts (it holds signIn/signOut only),
- * and nothing exposes the user's factorId to the client, so the submit button
- * is DISABLED and the seam below is empty. An auth verification must never be
- * mocked (a mock would be a fake MFA bypass). When the actions land: enable
- * the button and call `verifyTotp(factorId, values.code)` here — success
- * redirects to /admin/dashboard, failure renders "Invalid code".
+ * `verifyTotp(factorId, otp)` throws user-facing messages for every failure
+ * (invalid code, rate limit, ended session) and resolves `{ success: true }`
+ * when AAL2 is reached — then we route to the admin dashboard. The thrown
+ * message is shown verbatim with "Invalid code" as the fallback.
  */
 
 const totpSchema = z.object({
@@ -42,7 +45,11 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-export function TotpForm() {
+export function TotpForm({ factorId }: { factorId: string | null }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const {
     register,
     handleSubmit,
@@ -52,10 +59,28 @@ export function TotpForm() {
     defaultValues: { code: "" },
   });
 
-  async function onSubmit() {
-    // NEEDS-BACKEND seam: call verifyTotp(factorId, values.code) here, then
-    // redirect to /admin/dashboard on success or render "Invalid code". See
-    // the header comment.
+  async function onSubmit(values: TotpValues) {
+    if (pending) return;
+    setPending(true);
+    setErrorMessage(null);
+    try {
+      if (!factorId) {
+        // Same condition the action reports for a session without a verified
+        // factor — the copy is the backend's own (not invented).
+        setErrorMessage(
+          "Two-factor sign-in is not available for this session. Sign in again to continue.",
+        );
+        setPending(false);
+        return;
+      }
+      await verifyTotp(factorId, values.code);
+      router.push("/admin/dashboard");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error && error.message ? error.message : "Invalid code",
+      );
+      setPending(false);
+    }
   }
 
   return (
@@ -68,6 +93,20 @@ export function TotpForm() {
           Two-factor verification
         </h1>
       </div>
+
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="mb-6 flex items-start gap-2.5 rounded-lg border border-hairline border-l-2 border-l-brand-red bg-ivory px-4 py-3"
+        >
+          <CircleAlert
+            className="mt-0.5 size-4 shrink-0 text-brand-red"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-sm text-brand-red">{errorMessage}</p>
+        </div>
+      ) : null}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
@@ -95,10 +134,22 @@ export function TotpForm() {
         <div className="pt-2">
           <Button
             type="submit"
-            disabled
+            disabled={pending}
+            aria-busy={pending}
             className="h-11 w-full tracking-label"
           >
-            Verify code
+            {pending ? (
+              <>
+                <LoaderCircle
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                Verifying…
+              </>
+            ) : (
+              "Verify code"
+            )}
           </Button>
         </div>
       </form>
