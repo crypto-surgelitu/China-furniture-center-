@@ -36,7 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Products", href: "/admin/products", icon: Package, built: true },
   { label: "Categories", href: "/admin/categories", icon: Tags, built: true },
   { label: "Enquiries", href: "/admin/enquiries", icon: Mail, built: true },
-  { label: "Settings", href: "/admin/settings", icon: Settings, built: false },
+  { label: "Settings", href: "/admin/settings", icon: Settings, built: true },
 ];
 
 function isActive(pathname: string, href: string): boolean {
