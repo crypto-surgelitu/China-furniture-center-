@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -9,7 +10,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { RecentEnquiriesTable } from "@/components/admin/recent-enquiries-table";
 import { RecentProductsList } from "@/components/admin/recent-products-list";
 import { StatCard } from "@/components/admin/stat-card";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { listAdminEnquiries } from "@/features/enquiries/queries";
 import {
   getProductNames,
@@ -26,8 +27,7 @@ import { requireStaff } from "@/server/auth";
  * (catalogue reads) and listAdminEnquiries (staff read, runs its own
  * requireStaff too). The [00] stat tiles are the export's design
  * placeholder: no contract exposes total/draft counts yet (docs/TASKS.md §7
- * NEEDS-BACKEND). "+ Add product" is intentionally disabled until
- * /admin/products/new exists (never link a route that would notFound()).
+ * NEEDS-BACKEND). "+ Add product" links to /admin/products/new (Phase 3.7).
  *
  * All reads and the greeting date live in DashboardData, behind Suspense
  * after await connection(): the route became partially prerenderable once
@@ -107,15 +107,15 @@ async function DashboardData() {
             {dateFormat.format(new Date())}
           </p>
         </div>
-        {/* Inert until /admin/products/new exists (docs/TASKS.md §7). */}
-        <Button
-          type="button"
-          disabled
-          className="h-auto px-5 py-2.5 tracking-label disabled:opacity-100"
+        <Link
+          href="/admin/products/new"
+          className={buttonVariants({
+            className: "h-auto px-5 py-2.5 tracking-label",
+          })}
         >
           <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
           + Add product
-        </Button>
+        </Link>
       </div>
 
       <section
