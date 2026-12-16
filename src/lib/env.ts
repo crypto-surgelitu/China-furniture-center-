@@ -12,31 +12,47 @@ import { z } from 'zod';
 // A value that is present but empty is treated as unset, which is how
 // `.env.local` expresses "not configured yet".
 
-const optionalString = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim() === '' ? undefined : value,
-  z.string().min(1).optional()
-);
+// `.catch(undefined)` keeps a bad optional value from failing the whole
+// parse: an optional integration that is misconfigured degrades to "unset"
+// exactly like a missing one (see the relaxed-boot note below).
+const optionalString = z
+  .preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.string().min(1).optional()
+  )
+  .catch(undefined);
 
-const optionalUrl = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim() === '' ? undefined : value,
-  z.string().url().optional()
-);
+const optionalUrl = z
+  .preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.string().url().optional()
+  )
+  .catch(undefined);
 
-const optionalEmail = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim() === '' ? undefined : value,
-  z.string().email().optional()
-);
+const optionalEmail = z
+  .preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.string().email().optional()
+  )
+  .catch(undefined);
 
 const envSchema = z.object({
   // Supabase: Postgres, Auth and Storage. The service role key is server-only
   // (AGENTS.md Section 8) and must never move into a NEXT_PUBLIC_ variable or
-  // reach the client bundle.
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  // reach the client bundle; its authoritative reader is src/lib/env.server.ts.
+  // The public URL and anon key resolve to "" when unset so a checkout without
+  // Supabase credentials still builds (hasSupabaseEnv is false, and the
+  // catalogue degrades to its static placeholders — docs/TASKS.md §7).
+  NEXT_PUBLIC_SUPABASE_URL: z
+    .string()
+    .url()
+    .or(z.literal(''))
+    .catch(''),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().catch(''),
+  SUPABASE_SERVICE_ROLE_KEY: optionalString,
 
   // Public origin used for canonical URLs, sitemap entries and share links.
   NEXT_PUBLIC_SITE_URL: optionalUrl,
@@ -44,6 +60,11 @@ const envSchema = z.object({
   // Public application origin used for auth email redirects (password reset
   // links). Falls back to NEXT_PUBLIC_SITE_URL when unset.
   NEXT_PUBLIC_APP_URL: optionalUrl,
+
+  // Public WhatsApp number shown on the floating button and CTAs (digits
+  // only, E.164). Falls back to the DESIGN.md §11 placeholder in
+  // src/config/site.ts when empty, so it must stay a string.
+  NEXT_PUBLIC_WHATSAPP_NUMBER: z.string().catch(''),
 
   // Cloudflare Turnstile bot protection for the public forms (AGENTS.md
   // Section 8). The site key is public by design; the secret key is
@@ -105,16 +126,48 @@ const envSchema = z.object({
       (value) => value !== '/admin' && !value.startsWith('/admin/'),
       'STAFF_LOGIN_PATH must not live under /admin'
     )
-    .default('/staff-access'),
+    .default('/staff-access')
+    .catch('/staff-access'),
   STAFF_GATE_PIN: z
     .preprocess(
       (value) =>
         typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.string().min(6, 'STAFF_GATE_PIN must be at least 6 characters').max(64).optional()
-    ),
+    )
+    .catch(undefined),
 });
 
-const parsedEnv = envSchema.safeParse(process.env);
+// Explicit `process.env.KEY` member reads (never the whole `process.env`
+// object) so Next.js can inline the NEXT_PUBLIC_* values into the client
+// bundle — this module is imported by client components through
+// src/config/site.ts.
+const parsedEnv = envSchema.safeParse({
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_WHATSAPP_NUMBER: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER,
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+  TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+  R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+  R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+  R2_BUCKET_PUBLIC: process.env.R2_BUCKET_PUBLIC,
+  R2_BUCKET_PRIVATE: process.env.R2_BUCKET_PRIVATE,
+  R2_PUBLIC_BASE_URL: process.env.R2_PUBLIC_BASE_URL,
+  BREVO_API_KEY: process.env.BREVO_API_KEY,
+  EMAIL_FROM: process.env.EMAIL_FROM,
+  EMAIL_REPLY_TO: process.env.EMAIL_REPLY_TO,
+  TRACKER_SESSION_SECRET: process.env.TRACKER_SESSION_SECRET,
+  CRON_SECRET: process.env.CRON_SECRET,
+  SENTRY_DSN: process.env.SENTRY_DSN,
+  STITCH_API_KEY: process.env.STITCH_API_KEY,
+  UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+  UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
+  STAFF_LOGIN_PATH: process.env.STAFF_LOGIN_PATH,
+  STAFF_GATE_PIN: process.env.STAFF_GATE_PIN,
+});
 
 if (!parsedEnv.success) {
   const keys = [
@@ -138,14 +191,21 @@ if (!parsedEnv.success) {
   console.warn(`[env] ${detail}`);
 }
 
+export type Env = z.infer<typeof envSchema>;
+
 /**
  * Validated environment. Optional keys may be undefined outside production;
- * when the schema cannot be satisfied in development this falls back to the
- * relaxed parse so a partially configured checkout still boots.
+ * when the schema cannot be satisfied this falls back to the empty parse so a
+ * partially configured checkout still boots with one stable type (every
+ * public key defaults to "", so hasSupabaseEnv is false and the catalogue
+ * degrades to its static placeholders).
  */
-export const env = parsedEnv.success
-  ? parsedEnv.data
-  : (() => {
-      const relaxed = envSchema.partial().safeParse(process.env);
-      return relaxed.success ? relaxed.data : {};
-    })();
+export const env: Env = parsedEnv.success ? parsedEnv.data : envSchema.parse({});
+
+/** True when the Supabase public environment is configured. */
+export const hasSupabaseEnv =
+  env.NEXT_PUBLIC_SUPABASE_URL.length > 0 &&
+  env.NEXT_PUBLIC_SUPABASE_ANON_KEY.length > 0;
+
+/** Alias kept for the public catalogue queries in src/features. */
+export const hasSupabase = hasSupabaseEnv;

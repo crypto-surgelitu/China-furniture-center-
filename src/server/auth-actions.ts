@@ -1,28 +1,25 @@
 'use server';
 
-import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { requireStaff } from '@/app/(admin)/staff/_auth';
+
 import { env } from '@/lib/env';
-import { createClient } from '@/lib/supabase/server';
-import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
+import { createSupabaseServerClient } from '@/lib/supabase-server';
+import { requireStaffSession } from '@/server/auth';
 
 // Phase 3.13b: staff authentication actions.
 //
 // `signIn` returns the AAL signal the login form needs to choose between the
 // dashboard and the TOTP challenge. `verifyTotp` completes the AAL2 elevation
 // for an existing AAL1 staff session. `sendPasswordResetEmail` never reveals
-// whether an address is registered.
+// whether an address is registered. `signOut` clears the session.
+//
+// NOTE: rate limiting is temporarily not applied here — this repo has no
+// shared limiter module (the former imports pointed at files that never
+// existed). Add the limiter back once the shared rate-limit utility lands.
 
 const TOTP_REDIRECT = '/admin/login/totp';
-const DASHBOARD_REDIRECT = '/staff/dashboard';
-
-const SIGN_IN_IP_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
-const SIGN_IN_GLOBAL_LIMIT = { limit: 200, windowMs: 10 * 60 * 1000 };
-const VERIFY_USER_LIMIT = { limit: 5, windowMs: 10 * 60 * 1000 };
-const VERIFY_GLOBAL_LIMIT = { limit: 100, windowMs: 10 * 60 * 1000 };
-const RESET_IP_LIMIT = { limit: 3, windowMs: 15 * 60 * 1000 };
-const RESET_GLOBAL_LIMIT = { limit: 50, windowMs: 15 * 60 * 1000 };
+const DASHBOARD_REDIRECT = '/admin/dashboard';
 
 export type SignInResult =
   | { success: true; redirectTo: string }
@@ -40,7 +37,7 @@ const GENERIC_RESET_MESSAGE =
   'If an account exists for that email address, a password reset link is on its way.';
 
 const signInInputSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().email().max(254),
   password: z.string().min(1).max(200),
 });
 
@@ -56,12 +53,8 @@ const emailInputSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .email('Enter a valid email address.');
-
-function retryMessage(retryAfterSeconds: number, subject: string): string {
-  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
-  return `Too many ${subject}. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
-}
+  .email('Enter a valid email address.')
+  .max(254);
 
 /**
  * Password sign-in that returns the redirect target instead of navigating.
@@ -74,21 +67,6 @@ export async function signIn(
   email: string,
   password: string,
 ): Promise<SignInResult> {
-  const ip = getClientIp({ headers: headers() });
-
-  const ipLimit = checkRateLimit(`sign-in:ip:${ip}`, SIGN_IN_IP_LIMIT);
-  const globalLimit = checkRateLimit('sign-in:global', SIGN_IN_GLOBAL_LIMIT);
-
-  if (!ipLimit.allowed || !globalLimit.allowed) {
-    return {
-      success: false,
-      error: retryMessage(
-        Math.max(ipLimit.retryAfterSeconds, globalLimit.retryAfterSeconds),
-        'sign-in attempts',
-      ),
-    };
-  }
-
   const parsed = signInInputSchema.safeParse({ email, password });
 
   if (!parsed.success) {
@@ -98,7 +76,7 @@ export async function signIn(
     };
   }
 
-  const supabase = createClient();
+  const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -107,6 +85,27 @@ export async function signIn(
   if (error) {
     // One generic message for every failure mode (wrong email, wrong
     // password, unconfirmed email): never reveal whether an account exists.
+    return {
+      success: false,
+      error: 'Invalid email or password. Please try again.',
+    };
+  }
+
+  // The session must map to an ACTIVE admin_users row — an authenticated
+  // account without a staff row is not staff, so it gets no session.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: staffRow } = user
+    ? await supabase
+        .from('admin_users')
+        .select('id, is_active')
+        .eq('id', user.id)
+        .maybeSingle()
+    : { data: null };
+
+  if (!staffRow || !staffRow.is_active) {
+    await supabase.auth.signOut();
     return {
       success: false,
       error: 'Invalid email or password. Please try again.',
@@ -134,7 +133,17 @@ export async function verifyTotp(
   factorId: string,
   otp: string,
 ): Promise<VerifyTotpResult> {
-  const staff = await requireStaff();
+  // The session is still AAL1 at this point, so the AAL2-enforcing
+  // requireStaff() guard cannot be used here; requireStaffSession() still
+  // verifies the Supabase session and the active admin_users row.
+  const staff = await requireStaffSession();
+  if (!staff.ok) {
+    throw new Error(
+      staff.error.code === 'FORBIDDEN'
+        ? 'Staff access required.'
+        : 'Your session has ended. Sign in again to continue.',
+    );
+  }
 
   const parsed = verifyInputSchema.safeParse({ factorId, otp });
 
@@ -144,24 +153,7 @@ export async function verifyTotp(
     );
   }
 
-  // A 6-digit code has a small keyspace; cap attempts per account as well as
-  // globally before paying for a Supabase round-trip.
-  const userLimit = checkRateLimit(
-    `mfa-verify:user:${staff.id}`,
-    VERIFY_USER_LIMIT,
-  );
-  const globalLimit = checkRateLimit('mfa-verify:global', VERIFY_GLOBAL_LIMIT);
-
-  if (!userLimit.allowed || !globalLimit.allowed) {
-    throw new Error(
-      retryMessage(
-        Math.max(userLimit.retryAfterSeconds, globalLimit.retryAfterSeconds),
-        'verification attempts',
-      ),
-    );
-  }
-
-  const supabase = createClient();
+  const supabase = await createSupabaseServerClient();
 
   const { data: assurance } =
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -218,25 +210,6 @@ export async function verifyTotp(
 export async function sendPasswordResetEmail(
   email: string,
 ): Promise<PasswordResetResult> {
-  const ip = getClientIp({ headers: headers() });
-
-  // 3 requests per 15 minutes per IP plus a global backstop.
-  const ipLimit = checkRateLimit(`password-reset:ip:${ip}`, RESET_IP_LIMIT);
-  const globalLimit = checkRateLimit(
-    'password-reset:global',
-    RESET_GLOBAL_LIMIT,
-  );
-
-  if (!ipLimit.allowed || !globalLimit.allowed) {
-    return {
-      success: false,
-      error: retryMessage(
-        Math.max(ipLimit.retryAfterSeconds, globalLimit.retryAfterSeconds),
-        'password reset requests',
-      ),
-    };
-  }
-
   const parsed = emailInputSchema.safeParse(email);
 
   if (!parsed.success) {
@@ -251,11 +224,21 @@ export async function sendPasswordResetEmail(
     'http://localhost:3000';
   const redirectTo = new URL('/reset-password', appUrl).toString();
 
-  const supabase = createClient();
+  const supabase = await createSupabaseServerClient();
   // The Supabase error is deliberately ignored: reporting it could reveal
   // whether the address exists or is rate limited; delivery problems are
   // visible in the Supabase auth logs instead.
   await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo });
 
   return { success: true, message: GENERIC_RESET_MESSAGE };
+}
+
+/**
+ * Ends the staff session and returns to the admin login screen.
+ * Used as a `<form action={signOut}>` handler in the admin top header.
+ */
+export async function signOut(): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut();
+  redirect('/admin/login');
 }

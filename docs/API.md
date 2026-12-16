@@ -77,46 +77,59 @@ Verification happens in two places, both server-side:
 
 ### Staff auth actions (`src/server/auth-actions.ts`, Phase 3.13b)
 
-`'use server'` module using the `@supabase/ssr` server client
-(`@/lib/supabase/server`).
+`'use server'` module using the actual server client
+`createSupabaseServerClient()` from `@/lib/supabase-server` (async — every
+call is awaited) and the guard helpers from `@/server/auth`.
+
+> **Rate limiting:** temporarily removed from all three actions (the former
+> imports pointed at modules that never existed in this repo). A shared
+> limiter must be restored before production — tracked in `docs/TASKS.md`.
 
 #### `signIn(email: string, password: string)`
 
 - **Result:** `{ success: true; redirectTo: string } | { success: false; error: string }`.
-- Calls `signInWithPassword`, then `auth.mfa.getAuthenticatorAssuranceLevel()`
+- Zod: `email` trim/email/max 254, `password` 1–200 chars.
+- Calls `signInWithPassword`, then verifies the user maps to an ACTIVE
+  `admin_users` row (otherwise signs out and returns the generic error).
+  Then `auth.mfa.getAuthenticatorAssuranceLevel()`:
   - `currentLevel === 'aal1'` and `nextLevel === 'aal2'` → `redirectTo: '/admin/login/totp'`.
-  - Otherwise → `redirectTo: '/staff/dashboard'`.
+  - Otherwise → `redirectTo: '/admin/dashboard'`.
 - Invalid input or bad credentials → one generic `{ success: false, error }`.
-- Rate limits (in-memory): 10/10 min per IP + 200/10 min global.
 
 #### `verifyTotp(factorId: string, otp: string)`
 
 - **Result:** `{ success: true }`; failures **throw** an `Error` with fixed,
-  safe copy.
-- `requireStaff()` first (active staff session; non-staff are redirected to
-  `STAFF_LOGIN_PATH`), then the AAL check (`mfa.getAuthenticatorAssuranceLevel()`
-  must be current `aal1` / next `aal2`; an already-AAL2 session returns
-  `{ success: true }`), then `mfa.challenge({ factorId })` →
-  `mfa.verify({ factorId, challengeId, code })`. auth-js 2.119 has no
-  `challengeType` parameter (the factor type is resolved from `factorId`) and
-  names the OTP field `code`.
+  safe copy (consumed by `totp-form.tsx` — see `docs/TASKS.md` open item about
+  Next.js redacting thrown action messages in production).
+- `requireStaffSession()` first — a signed-in Supabase user mapped to an
+  ACTIVE `admin_users` row, **without** the AAL2 requirement (`requireStaff()`
+  would reject the AAL1 session that is being elevated). Then the AAL check
+  (`mfa.getAuthenticatorAssuranceLevel()` must be current `aal1` / next `aal2`;
+  an already-AAL2 session returns `{ success: true }`), then
+  `mfa.challenge({ factorId })` → `mfa.verify({ factorId, challengeId, code })`.
+  auth-js has no `challengeType` parameter (the factor type is resolved from
+  `factorId`) and names the OTP field `code`.
 - The verified AAL2 session is written into the httpOnly Supabase cookies.
-- Rate limits (in-memory): 5/10 min per user id + 100/10 min global.
 
 #### `sendPasswordResetEmail(email: string)`
 
 - **Result:** `{ success: true; message: string } | { success: false; error: string }`.
-- Zod-validates email format, then calls
+- Zod-validates email format (trim, lowercase, email, max 254), then calls
   `resetPasswordForEmail(email, { redirectTo })` with
   `redirectTo = <NEXT_PUBLIC_APP_URL ?? NEXT_PUBLIC_SITE_URL ?? http://localhost:3000>/reset-password`.
   `NEXT_PUBLIC_APP_URL` is optional in `src/lib/env.ts`. The target origin
   must be in Supabase Auth → URL Configuration.
 - **Non-enumeration:** every valid email returns the same generic success
   message whatever Supabase answers (unknown account, rate limit, delivery
-  failure). Invalid format and rate limiting return `{ success: false, error }`.
-- **Rate limits (in-memory):** 3/15 min per client IP + 50/15 min global.
-- **Frontend dependency:** the `/reset-password` and `/admin/login/totp`
-  pages do not exist in this tree yet (see `docs/TASKS.md`).
+  failure). Invalid format returns `{ success: false, error }`.
+
+#### `signOut()`
+
+- Clears the Supabase session through `createSupabaseServerClient()` and
+  redirects to `/admin/login`. Used as `<form action={signOut}>` in
+  `src/components/admin/admin-top-header.tsx`.
+- **Frontend dependency:** the `/reset-password` password-update action is
+  still missing (see `docs/TASKS.md`).
 
 ### Middleware routing rules (`src/lib/supabase/middleware.ts`)
 
