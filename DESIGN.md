@@ -63,6 +63,8 @@ Enquiries: list of form enquiries with product, name, phone, message, date, stat
 Settings: WhatsApp number, phone, email, address, opening hours.
 10. Responsive rules
 Design mobile-first. Header collapses to logo-left and menu icon-right. Filters collapse into a bottom sheet or horizontal scroll chips. Tap targets at least 44px. Gallery swipeable on mobile.
+
+**Admin panel responsive:** admin nav = fixed sidebar lg+ / horizontal scroll strip below lg; tables scroll in-container; no drawer. Future admin screens MUST follow this — do not re-decide per screen.
 11. Generation rules for the design agent
 Generate one screen at a time, in this order: Home, Collections, Product detail, About, Contact, then the admin screens.
 Logo top-left on every screen, floating WhatsApp button on every public screen.

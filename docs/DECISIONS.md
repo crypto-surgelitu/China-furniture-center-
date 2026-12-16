@@ -8,6 +8,34 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-16 — Admin forms standard: React Hook Form + Zod
+
+**Decision:** All new admin forms will use React Hook Form (RHF) + Zod. The public EnquiryForm migration is deferred to Phase 3 final cleanup.
+
+**Reason:** An auditor flagged the manual `FormData` handling as a deviation from the approved stack (AGENTS.md Section 3). RHF + Zod provides type safety, field-level validation, and better performance for complex forms. The decision came with the Phase 3.6 owner brief ("NEW STANDARD: All admin forms must use React Hook Form (RHF) + Zod"); the dependencies (`react-hook-form`, `@hookform/resolvers`, `zod`) were already installed but unused.
+
+**Alternatives:** Keep manual `FormData` + server-only Zod (rejected: no client-side field validation, flagged as a stack deviation); apply RHF only to large forms (rejected: inconsistent patterns per screen).
+
+**Impact:** Every admin form built from Phase 3.6 on (product create/edit, category editor, settings, filters) uses `useForm` + `zodResolver` with schemas shared from `src/features/*/schemas.ts`. `EnquiryForm` keeps its current behaviour until the cleanup pass migrates it.
+
+**Status:** accepted.
+
+---
+
+## 2026-12-16 — Admin panel responsive pattern
+
+**Decision:** Admin nav = fixed sidebar at lg+ / horizontal snap-scroll strip below lg; tables scroll inside their own containers; no drawer or hamburger. Recorded in DESIGN.md Section 10 ("Admin panel responsive") and implemented once in `src/components/admin/admin-nav.tsx`; future admin screens must not re-decide it.
+
+**Reason:** The Stitch admin exports are desktop-only; the owner defined the small-screen behaviour once for the whole panel so every screen stays consistent.
+
+**Alternatives:** Hamburger drawer (rejected: adds open/close state and an overlay); per-screen responsive improvisation (rejected: drift between screens).
+
+**Impact:** All admin screens reuse `AdminShell`/`AdminNav`; page-level horizontal scrolling is never allowed — only the nav strip and data tables scroll, inside their own containers.
+
+**Status:** accepted.
+
+---
+
 ## 2026-12-15 — Phase 3.4: first staff account, admin CRUD read action, gitignored credentials file
 
 **Decision:** Three Phase 3.4 decisions, per owner directive:
