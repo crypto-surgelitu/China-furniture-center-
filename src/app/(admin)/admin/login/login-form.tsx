@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import { z } from "zod";
+
+import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,28 +13,56 @@ import { signIn } from "@/server/auth-actions";
 
 /**
  * Admin login card (client leaf; the page wrapper is a server component so
- * the server-action import stays out of the page's prerender graph). One
- * generic error message in the export's brand-red banner — no account
+ * the server-action import stays out of the page's prerender graph). Phase
+ * 3.12: RHF + zodResolver per the docs/DECISIONS.md "Admin Forms Standard" —
+ * `loginSchema` is a client MIRROR of the server's non-exported `signInSchema`
+ * (src/server/auth-actions.ts, backend-owned — keep the two in sync): the
+ * server validates again, so this copy is UX only. Field-level errors render
+ * in-page from `formState.errors` (`noValidate` + kept `required` semantics),
+ * while sign-in failures keep the ONE generic brand-red banner — no account
  * enumeration. On success signIn sets the httpOnly session cookies and
  * redirects to /admin/dashboard, so the promise never resolves.
  */
+
+const loginSchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(1, "Password is required.").max(200),
+});
+
+type LoginFormValues = z.input<typeof loginSchema>;
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-2 text-sm text-brand-red">
+      {message}
+    </p>
+  );
+}
 
 export function LoginForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  async function onSubmit(values: LoginFormValues) {
     if (pending) return;
     setPending(true);
     setErrorMessage(null);
 
-    const form = new FormData(event.currentTarget);
     try {
       const result = await signIn({
-        email: String(form.get("email") ?? ""),
-        password: String(form.get("password") ?? ""),
+        email: values.email,
+        password: values.password,
       });
 
       if (!result.ok) {
@@ -85,7 +116,7 @@ export function LoginForm() {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
           <label
             htmlFor="email"
@@ -95,15 +126,20 @@ export function LoginForm() {
           </label>
           <Input
             id="email"
-            name="email"
             type="email"
             autoComplete="email"
             required
             placeholder="name@foshanfurniture.com"
-            aria-invalid={errorMessage ? true : undefined}
-            aria-describedby={errorMessage ? "login-error" : undefined}
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={
+              [errors.email ? "email-error" : null, errorMessage ? "login-error" : null]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             className="h-11 bg-ivory px-3.5 placeholder:text-taupe"
+            {...register("email")}
           />
+          <FieldError id="email-error" message={errors.email?.message} />
         </div>
         <div>
           <label
@@ -115,14 +151,21 @@ export function LoginForm() {
           <div className="relative">
             <Input
               id="password"
-              name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
               placeholder="Enter your password"
-              aria-invalid={errorMessage ? true : undefined}
-              aria-describedby={errorMessage ? "login-error" : undefined}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={
+                [
+                  errors.password ? "password-error" : null,
+                  errorMessage ? "login-error" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
               className="h-11 bg-ivory pl-3.5 pr-11 placeholder:text-taupe"
+              {...register("password")}
             />
             <button
               type="button"
@@ -141,6 +184,7 @@ export function LoginForm() {
               )}
             </button>
           </div>
+          <FieldError id="password-error" message={errors.password?.message} />
         </div>
         <div className="pt-2">
           <Button
