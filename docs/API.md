@@ -85,15 +85,18 @@ call is awaited) and the guard helpers from `@/server/auth`.
 > imports pointed at modules that never existed in this repo). A shared
 > limiter must be restored before production — tracked in `docs/TASKS.md`.
 
+> **Login policy (2026-12-17):** admin auth is password-only. `requireStaff()`
+> checks a valid Supabase session mapped to an ACTIVE `admin_users` row and no
+> longer enforces AAL2/TOTP (owner decision — see `docs/DECISIONS.md`).
+
 #### `signIn(email: string, password: string)`
 
 - **Result:** `{ success: true; redirectTo: string } | { success: false; error: string }`.
 - Zod: `email` trim/email/max 254, `password` 1–200 chars.
 - Calls `signInWithPassword`, then verifies the user maps to an ACTIVE
   `admin_users` row (otherwise signs out and returns the generic error).
-  Then `auth.mfa.getAuthenticatorAssuranceLevel()`:
-  - `currentLevel === 'aal1'` and `nextLevel === 'aal2'` → `redirectTo: '/admin/login/totp'`.
-  - Otherwise → `redirectTo: '/admin/dashboard'`.
+  Always returns `redirectTo: '/admin/dashboard'` — password-only policy, no
+  TOTP redirect (see `docs/DECISIONS.md`, 2026-12-17).
 - Invalid input or bad credentials → one generic `{ success: false, error }`.
 
 #### `verifyTotp(factorId: string, otp: string)`
@@ -102,13 +105,15 @@ call is awaited) and the guard helpers from `@/server/auth`.
   safe copy (consumed by `totp-form.tsx` — see `docs/TASKS.md` open item about
   Next.js redacting thrown action messages in production).
 - `requireStaffSession()` first — a signed-in Supabase user mapped to an
-  ACTIVE `admin_users` row, **without** the AAL2 requirement (`requireStaff()`
-  would reject the AAL1 session that is being elevated). Then the AAL check
+  ACTIVE `admin_users` row (the TOTP step runs while the session is still
+  AAL1; the guard itself requires no elevated session). Then the AAL check
   (`mfa.getAuthenticatorAssuranceLevel()` must be current `aal1` / next `aal2`;
   an already-AAL2 session returns `{ success: true }`), then
   `mfa.challenge({ factorId })` → `mfa.verify({ factorId, challengeId, code })`.
   auth-js has no `challengeType` parameter (the factor type is resolved from
   `factorId`) and names the OTP field `code`.
+- Not called by the current login flow (password-only policy); retained for a
+  future TOTP re-enable via a desktop authenticator.
 - The verified AAL2 session is written into the httpOnly Supabase cookies.
 
 #### `sendPasswordResetEmail(email: string)`

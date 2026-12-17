@@ -18,12 +18,10 @@ export type StaffUser = {
 };
 
 /**
- * Signed-in Supabase user mapped to an ACTIVE admin_users row, WITHOUT the
- * AAL2 requirement.
+ * Signed-in Supabase user mapped to an ACTIVE admin_users row.
  *
- * Only the TOTP elevation step (verifyTotp) may use this: it runs while the
- * session is still AAL1, which requireStaff() correctly rejects. Every other
- * caller must use requireStaff() instead.
+ * Shared by requireStaff() and the TOTP elevation step (verifyTotp), which
+ * runs while the session is still AAL1.
  */
 export async function requireStaffSession(): Promise<ActionResult<StaffUser>> {
   const supabase = await createSupabaseServerClient();
@@ -58,28 +56,15 @@ export async function requireStaffSession(): Promise<ActionResult<StaffUser>> {
   });
 }
 
+/**
+ * Staff gate for every admin page and every admin server action.
+ *
+ * Admin login is password-only (owner decision, 2026-12-17 — see
+ * docs/DECISIONS.md): any valid session mapped to an active admin_users row
+ * is accepted, without an AAL2/TOTP assurance check.
+ */
 export async function requireStaff(): Promise<ActionResult<StaffUser>> {
-  const staff = await requireStaffSession();
-  if (!staff.ok) return staff;
-
-  const supabase = await createSupabaseServerClient();
-
-  // ⚠️ TEMPORARY BYPASS FOR INITIAL TOTP ENROLLMENT - OWNER MUST REVERT
-  // See docs/ADMIN-SETUP.md for enrollment steps
-  const BYPASS_AAL2_TEMPORARILY = true;
-  // Fail closed in production so an un-reverted local bypass cannot ship.
-  const bypassAal2 =
-    BYPASS_AAL2_TEMPORARILY && process.env.NODE_ENV !== "production";
-
-  // Staff accounts require TOTP MFA (AGENTS.md §8): an AAL1 password-only
-  // session fails closed unless the temporary bypass above is active.
-  const { data: assurance } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (!bypassAal2 && assurance?.currentLevel !== "aal2") {
-    return failure("UNAUTHENTICATED", "MFA verification is required.");
-  }
-
-  return staff;
+  return requireStaffSession();
 }
 
 export async function requireOwner(): Promise<ActionResult<StaffUser>> {

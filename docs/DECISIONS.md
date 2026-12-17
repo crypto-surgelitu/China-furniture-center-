@@ -8,6 +8,20 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-17 — Admin auth = password-only; AAL2/TOTP gate removed from `requireStaff()`
+
+**Decision:** Owner directive (recorded verbatim): "Admin auth = password-only; AAL2/TOTP gate removed from `requireStaff()`; bypass flag set to false. TOTP can be re-enabled later via a desktop authenticator (no phone required)." In implementation the bypass constant was deleted outright (not left in source), the `mfa.getAuthenticatorAssuranceLevel()` assertion was deleted from `requireStaff()`, and `requireStaff()` now delegates directly to `requireStaffSession()` (valid Supabase session mapped to an ACTIVE `admin_users` row). `signIn()` always routes active staff to `/admin/dashboard` — no TOTP redirect, because a challenge the guard does not enforce would be false assurance. `verifyTotp()` remains available for a future TOTP re-enable. `src/server/auth-actions.ts` had no bypass flag.
+
+**Reason:** Owner directive (2026-12-17). The owner account has no TOTP factor enrolled in Supabase and the app has no in-app enrollment flow, so flipping the bypass to `false` alone would fail `requireStaff()` with "MFA verification is required." and lock the owner out of every admin page. The owner chose standard password login over mandatory TOTP.
+
+**Alternatives:** Set the bypass flag to `false` and enforce TOTP (rejected: owner chose password-only login; would lock out until a factor is enrolled via Supabase Dashboard → Authentication → Users → Factors); keep the dev-only bypass (rejected: an un-reverted bypass flag must not remain in the tree).
+
+**Impact:** `src/server/auth.ts`, `src/server/auth-actions.ts`, `docs/API.md` staff auth section, `docs/TASKS.md`. `signIn()` returns `/admin/dashboard` for all active staff; `verifyTotp()` remains available but is not called by the login flow. `requireStaff()` no longer rejects AAL1 sessions, which supersedes the AAL2-enforcement statements in the 2026-12-15 entries for v1. `docs/ADMIN-CREDENTIALS.md` stays on disk (gitignored, never tracked in git) so the owner retains the bootstrap password. `docs/ADMIN-SETUP.md` still describes the old two-flag revert procedure — handoff recorded in `docs/TASKS.md`.
+
+**Status:** accepted.
+
+---
+
 ## 2026-12-16 — Admin forms standard: React Hook Form + Zod
 
 **Decision:** All new admin forms will use React Hook Form (RHF) + Zod. The public EnquiryForm migration is deferred to Phase 3 final cleanup.

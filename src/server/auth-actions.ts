@@ -9,16 +9,16 @@ import { requireStaffSession } from '@/server/auth';
 
 // Phase 3.13b: staff authentication actions.
 //
-// `signIn` returns the AAL signal the login form needs to choose between the
-// dashboard and the TOTP challenge. `verifyTotp` completes the AAL2 elevation
-// for an existing AAL1 staff session. `sendPasswordResetEmail` never reveals
-// whether an address is registered. `signOut` clears the session.
+// Admin login is password-only (owner decision, 2026-12-17): `signIn` always
+// routes active staff to the dashboard. `verifyTotp` remains available for a
+// future TOTP re-enable (it completes AAL2 elevation for an AAL1 staff
+// session). `sendPasswordResetEmail` never reveals whether an address is
+// registered. `signOut` clears the session.
 //
 // NOTE: rate limiting is temporarily not applied here — this repo has no
 // shared limiter module (the former imports pointed at files that never
 // existed). Add the limiter back once the shared rate-limit utility lands.
 
-const TOTP_REDIRECT = '/admin/login/totp';
 const DASHBOARD_REDIRECT = '/admin/dashboard';
 
 export type SignInResult =
@@ -59,9 +59,8 @@ const emailInputSchema = z
 /**
  * Password sign-in that returns the redirect target instead of navigating.
  *
- * When the account has a verified second factor (current AAL1, next AAL2)
- * the caller is sent to the TOTP challenge; otherwise straight to the staff
- * dashboard.
+ * Admin login is password-only: every active staff account goes straight to
+ * the dashboard (see docs/DECISIONS.md, 2026-12-17).
  */
 export async function signIn(
   email: string,
@@ -112,13 +111,9 @@ export async function signIn(
     };
   }
 
-  const { data: assurance } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-  if (assurance?.currentLevel === 'aal1' && assurance.nextLevel === 'aal2') {
-    return { success: true, redirectTo: TOTP_REDIRECT };
-  }
-
+  // Password-only policy: do not divert accounts with an enrolled factor to
+  // the TOTP challenge, because requireStaff() no longer enforces AAL2. A
+  // TOTP redirect without enforcement would be false assurance.
   return { success: true, redirectTo: DASHBOARD_REDIRECT };
 }
 
@@ -133,9 +128,9 @@ export async function verifyTotp(
   factorId: string,
   otp: string,
 ): Promise<VerifyTotpResult> {
-  // The session is still AAL1 at this point, so the AAL2-enforcing
-  // requireStaff() guard cannot be used here; requireStaffSession() still
-  // verifies the Supabase session and the active admin_users row.
+  // The TOTP elevation step runs while the session is still AAL1;
+  // requireStaffSession() verifies the Supabase session and the active
+  // admin_users row without requiring an elevated session.
   const staff = await requireStaffSession();
   if (!staff.ok) {
     throw new Error(
