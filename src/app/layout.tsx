@@ -21,6 +21,12 @@ export const metadata: Metadata = {
   title: "Foshan Furniture Industry Limited",
   description:
     "Foshan Furniture Industry Limited is a furniture design, manufacturing and sales company serving Kenya.",
+  // Phase 5.3a: the favicon is the Foshan circle mark on every platform.
+  icons: {
+    icon: "/brand/foshan_logo_mark_transparent.png",
+    shortcut: "/brand/foshan_logo_mark_transparent.png",
+    apple: "/brand/foshan_logo_mark_transparent.png",
+  },
 };
 
 /**

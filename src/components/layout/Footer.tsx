@@ -63,9 +63,9 @@ export async function Footer() {
           </p>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h2 className={columnHeading}>Categories</h2>
-          <ul className="space-y-2">
+          <ul className="space-y-1">
             {categoryLinks.map((link) => (
               <li key={link.href}>
                 <Link href={link.href} className={columnLink}>
@@ -76,9 +76,9 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h2 className={columnHeading}>Company</h2>
-          <ul className="space-y-2">
+          <ul className="space-y-1">
             {companyLinks.map((link) => (
               <li key={link.href}>
                 <Link href={link.href} className={columnLink}>
@@ -89,7 +89,7 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h2 className={columnHeading}>Contact</h2>
           <address className="space-y-2 font-body text-body-sm not-italic">
             <p>{settings?.address || siteConfig.contact.address}</p>
@@ -101,10 +101,11 @@ export async function Footer() {
       </div>
 
       {/* Legal row: hairline top rule (export) + 96px bottom clearance so the
-          floating WhatsApp button never covers the social icons (DESIGN.md §5). */}
-      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-24">
+          floating WhatsApp button never covers the social icons (DESIGN.md §5).
+          Phase 5.3a: pt-8 under the rule and gap-x-8 between the legal items. */}
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-8 pb-24">
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-body text-body-sm sm:justify-start">
+          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 font-body text-body-sm sm:justify-start">
             {/* Full-width on mobile so Privacy + Terms pair on one line. */}
             <p className="w-full text-center sm:w-auto sm:text-left">
               © {siteConfig.name}

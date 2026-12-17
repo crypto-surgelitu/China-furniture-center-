@@ -200,13 +200,19 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-5">
-          <Link
-            href="/collections"
-            aria-label="Browse the collection"
-            className="flex min-h-11 min-w-11 items-center justify-center text-foreground transition-colors duration-200 hover:text-brand-red"
+          {/* Phase 5.3a: the Stitch export's header keeps a search icon
+              (DESIGN.md §5) but no search feature exists yet — a visually
+              clean, explicitly non-functional control (aria-disabled) instead
+              of a misleading dead link. 44px target, centred with the nav
+              items, subtle brand-red hover. */}
+          <button
+            type="button"
+            aria-disabled="true"
+            aria-label="Search"
+            className="flex min-h-11 min-w-11 items-center justify-center text-foreground transition-colors duration-300 hover:text-brand-red"
           >
             <Search aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </Link>
+          </button>
           <Link
             href="/contact"
             className="hidden min-h-11 items-center text-xs font-medium leading-4 tracking-label text-foreground transition-colors duration-200 hover:text-brand-red sm:inline-flex"
