@@ -108,8 +108,12 @@ internal error text and stack traces never reach the UI.
 
 - **Result:** `{ success: true; message: string } | { success: false; error: string }`.
 - `requireStaffSession()` runs first (unauthenticated callers always get
-  "Sign in to continue."), then Zod 1–200 and `auth.updateUser({ password })`
-  on the live staff session. Wired to the Settings change-password form.
+  "Sign in to continue."), then Zod 1–200 and
+  `auth.updateUser({ password })` on the live session client
+  (`createSupabaseServerClient()`, never the service-role client). A Supabase
+  Auth rejection is returned as `{ success: false, error: error.message }`
+  and never reported as success. Wired to the Settings change-password form,
+  which renders the error in its alert banner.
 
 ---
 

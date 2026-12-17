@@ -305,10 +305,7 @@ export async function updateStaffPassword(
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data });
   if (error) {
-    return {
-      success: false,
-      error: 'Unable to update the password. Please try again.',
-    };
+    return { success: false, error: error.message };
   }
 
   return { success: true, message: 'Password updated.' };
