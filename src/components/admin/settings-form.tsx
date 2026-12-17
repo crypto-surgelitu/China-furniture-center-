@@ -23,10 +23,11 @@ import type { SiteSettings } from "@/features/settings/types";
  * Prefill arrives as props from the server page (AGENTS.md §4 — components
  * never call Supabase). Empty fields save as `null` so the public UI keeps
  * its src/config/site.ts placeholder fallbacks (settings/types.ts
- * EMPTY_SETTINGS). The export's "Social links" and "Account (change
- * password)" sections have NO backend contract (no site_settings columns, no
- * auth action) — they render DISABLED and are flagged NEEDS-BACKEND in
- * docs/TASKS.md §6.
+ * EMPTY_SETTINGS). The export's "Social links" section has NO backend
+ * contract (no site_settings columns) — it renders DISABLED and is flagged
+ * NEEDS-BACKEND in docs/TASKS.md §6. The "Account (change password)" section
+ * is its own form (SettingsPasswordForm, Phase 4.3b) because password
+ * submission cannot nest inside this form.
  */
 
 type SettingsFormValues = z.input<typeof siteSettingsSchema>;
@@ -261,54 +262,6 @@ export function SettingsForm({ settings }: { settings: SiteSettings }) {
               placeholder="https://youtube.com/@foshanfurniture"
               className={INPUT_CLASSES}
             />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* No contract: no staff password action exists (auth-actions has
-          signIn/signOut only) — NEEDS-BACKEND (docs/TASKS.md §6). */}
-      <fieldset disabled className={SECTION_CLASSES}>
-        <div className="border-b border-hairline pb-4">
-          <h2 className="font-heading text-2xl tracking-tight text-charcoal">
-            Account
-          </h2>
-          <p className="mt-1 text-sm text-taupe">Change password</p>
-        </div>
-        <div className="space-y-5">
-          <div>
-            <label htmlFor="current-password" className={LABEL_CLASSES}>
-              Current password
-            </label>
-            <Input
-              id="current-password"
-              type="password"
-              placeholder="Enter current password"
-              className={INPUT_CLASSES}
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div>
-              <label htmlFor="new-password" className={LABEL_CLASSES}>
-                New password
-              </label>
-              <Input
-                id="new-password"
-                type="password"
-                placeholder="Enter new password"
-                className={INPUT_CLASSES}
-              />
-            </div>
-            <div>
-              <label htmlFor="confirm-password" className={LABEL_CLASSES}>
-                Confirm new password
-              </label>
-              <Input
-                id="confirm-password"
-                type="password"
-                placeholder="Confirm new password"
-                className={INPUT_CLASSES}
-              />
-            </div>
           </div>
         </div>
       </fieldset>

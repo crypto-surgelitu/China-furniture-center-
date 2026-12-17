@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AdminCard } from "@/components/admin/admin-card";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { SettingsPasswordForm } from "@/components/admin/settings-password-form";
 import { getSiteSettings } from "@/features/settings/queries";
 import { EMPTY_SETTINGS } from "@/features/settings/types";
 import { requireStaff } from "@/server/auth";
@@ -15,9 +16,10 @@ import { requireStaff } from "@/server/auth";
  * 3.11). requireStaff() is the real gate (AGENTS.md §8). The row comes from
  * `getSiteSettings()` (single site_settings row, id = 1) and prefills the
  * RHF form; saving calls the live `updateSiteSettings(input)` staff action
- * from the form. Known gaps (docs/TASKS.md §6): the export's "Social links"
- * and "Account (change password)" sections have no backend contract and
- * render disabled.
+ * from the form. Phase 4.3b: the Account (change password) section is
+ * `SettingsPasswordForm` wired to `updateStaffPassword(newPassword)`. Known
+ * gap (docs/TASKS.md §6): the export's "Social links" section has no backend
+ * contract and renders disabled.
  *
  * Render shape follows the Phase 3.6 admin convention: `await connection()` +
  * the data subtree behind Suspense.
@@ -65,6 +67,7 @@ async function SettingsData() {
       </div>
 
       <SettingsForm settings={settings ?? EMPTY_SETTINGS} />
+      <SettingsPasswordForm />
     </>
   );
 }
