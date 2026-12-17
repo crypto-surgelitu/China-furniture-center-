@@ -6,6 +6,7 @@ import { Capabilities } from "@/components/about/Capabilities";
 import { Craftsmanship } from "@/components/about/Craftsmanship";
 import { ValuesOrShowroom } from "@/components/about/ValuesOrShowroom";
 import { VisitOrEnquire } from "@/components/about/VisitOrEnquire";
+import { SITE_BASE_URL } from "@/config/site";
 
 /**
  * About screen — DESIGN.md §8 ("story, craftsmanship, values, imagery"),
@@ -18,9 +19,10 @@ import { VisitOrEnquire } from "@/components/about/VisitOrEnquire";
  */
 
 export const metadata: Metadata = {
-  title: "About — Foshan Furniture Industry Limited",
+  title: "About",
   description:
     "Founded in 2012 in Mombasa, Kenya, Foshan Furniture Industry Limited is an integrated furniture company specializing in design, manufacturing, and sales.",
+  alternates: { canonical: `${SITE_BASE_URL}/about` },
 };
 
 export default function AboutPage() {

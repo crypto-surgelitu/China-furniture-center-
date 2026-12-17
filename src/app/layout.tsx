@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Inter } from "next/font/google";
 
+import { SITE_BASE_URL } from "@/config/site";
+
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -17,15 +19,61 @@ const inter = Inter({
   display: "swap",
 });
 
+const SITE_TITLE = "Foshan Furniture Industry Limited | Luxury Furniture Kenya";
+const SITE_DESCRIPTION =
+  "Integrated furniture company specializing in design, manufacturing, and sales. Serving the Kenyan market with end-to-end solutions from Foshan.";
+
 export const metadata: Metadata = {
-  title: "Foshan Furniture Industry Limited",
-  description:
-    "Foshan Furniture Industry Limited is a furniture design, manufacturing and sales company serving Kenya.",
+  metadataBase: new URL(SITE_BASE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: "%s | Foshan Furniture",
+  },
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: SITE_BASE_URL,
+    siteName: "Foshan Furniture Industry Limited",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/brand/foshan_logo_mark_transparent.png",
+        width: 1200,
+        height: 630,
+        alt: "Foshan Furniture",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: { index: true, follow: true },
+  alternates: { canonical: SITE_BASE_URL },
   // Phase 5.3a: the favicon is the Foshan circle mark on every platform.
   icons: {
     icon: "/brand/foshan_logo_mark_transparent.png",
     shortcut: "/brand/foshan_logo_mark_transparent.png",
     apple: "/brand/foshan_logo_mark_transparent.png",
+  },
+};
+
+// Organization structured data (Phase 6, DESIGN §7/AGENTS §7). Serialized
+// with `<` escaped so no value can break out of the script element
+// (AGENTS §13 — sanitized before innerHTML).
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "Foshan Furniture Industry Limited",
+  url: SITE_BASE_URL,
+  logo: `${SITE_BASE_URL}/brand/foshan_logo_mark_transparent.png`,
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Mombasa",
+    addressCountry: "KE",
   },
 };
 
@@ -43,6 +91,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground font-body">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
         {children}
       </body>
     </html>

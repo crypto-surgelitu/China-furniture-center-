@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { TermsContent } from "@/components/legal/TermsContent";
+import { SITE_BASE_URL } from "@/config/site";
 
 /**
  * Terms and Conditions screen — Stitch export (project 5487036220347946674,
@@ -16,9 +17,10 @@ import { TermsContent } from "@/components/legal/TermsContent";
  */
 
 export const metadata: Metadata = {
-  title: "Terms and Conditions | Foshan Furniture",
+  title: "Terms and Conditions",
   description:
     "Terms and Conditions for Foshan Furniture Industry Limited — catalogue and enquiries, pricing, warranties, liability, intellectual property, governing law.",
+  alternates: { canonical: `${SITE_BASE_URL}/terms` },
 };
 
 export default function TermsPage() {

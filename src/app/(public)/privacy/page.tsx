@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PrivacyContent } from "@/components/legal/PrivacyContent";
+import { SITE_BASE_URL } from "@/config/site";
 
 /**
  * Privacy Policy screen — Stitch export (project 5487036220347946674,
@@ -18,9 +19,10 @@ import { PrivacyContent } from "@/components/legal/PrivacyContent";
  */
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Foshan Furniture",
+  title: "Privacy Policy",
   description:
     "Privacy Policy for Foshan Furniture Industry Limited - what we collect, how enquiries are used, retention and security, your rights, and contact.",
+  alternates: { canonical: `${SITE_BASE_URL}/privacy` },
 };
 
 export default function PrivacyPage() {

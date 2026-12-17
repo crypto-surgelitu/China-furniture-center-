@@ -6,6 +6,7 @@ import { EnquiryForm } from "@/components/contact/EnquiryForm";
 import { FadeRise } from "@/components/home/fade-rise";
 import { getProductNames } from "@/features/products/queries";
 import { getSiteSettings } from "@/features/settings/queries";
+import { SITE_BASE_URL } from "@/config/site";
 
 /**
  * Contact screen — DESIGN.md §8 ("showroom address, phone, email, opening
@@ -22,8 +23,9 @@ import { getSiteSettings } from "@/features/settings/queries";
  */
 
 export const metadata: Metadata = {
-  title: "Contact us — Foshan Furniture Industry Limited",
+  title: "Contact",
   description: "Visit our showroom, call us or send an enquiry.",
+  alternates: { canonical: `${SITE_BASE_URL}/contact` },
 };
 
 export default async function ContactPage() {

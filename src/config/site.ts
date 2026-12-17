@@ -1,5 +1,15 @@
 import { env } from "@/lib/env";
 
+/**
+ * Canonical public origin for metadata, sitemap, robots and JSON-LD (Phase 6).
+ * NEXT_PUBLIC_SITE_URL wins when configured (read only through src/lib/env.ts,
+ * AGENTS §7); otherwise the owner's production domain. Trailing slashes are
+ * stripped so `${SITE_BASE_URL}/path` never doubles the slash.
+ */
+export const SITE_BASE_URL = (
+  env.NEXT_PUBLIC_SITE_URL || "https://foshanfurniture.com"
+).replace(/\/+$/, "");
+
 export const siteConfig = {
   // Client-safe fallback. Server components override these values via props
   // fetched from site_settings (Phase 3.2 wiring); the bracketed placeholders

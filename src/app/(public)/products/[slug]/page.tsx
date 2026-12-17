@@ -6,6 +6,7 @@ import { ProductDetails } from "@/components/product/ProductDetails";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductInfo } from "@/components/product/ProductInfo";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
+import { SITE_BASE_URL } from "@/config/site";
 import { hasSupabase } from "@/lib/env";
 import { normalizePublicImagePath } from "@/lib/utils";
 import { getSiteSettings } from "@/features/settings/queries";
@@ -25,15 +26,27 @@ import {
  * Phase 3.2 (owner wiring): the [slug] param is validated through the backend
  * query contract — getProductBySlug returns the published product or null
  * (unknown slugs → notFound()). Name, category, price/old price, availability,
- * description and specifications now render real catalogue data; the gallery
- * images and product JSON-LD remain for a later pass (docs/TASKS.md §7).
+ * description and specifications render real catalogue data; Phase 6 adds
+ * per-product generateMetadata (name/description/canonical) and Product
+ * JSON-LD in the body (DESIGN §7).
  */
 
-export const metadata: Metadata = {
-  title: "FOSHAN — Product Detail",
-  description:
-    "Designed for quiet permanence, this piece balances architectural proportion with tactile warmth. Every curve is hand-tailored over a kiln-dried hardwood frame, offering deep, supportive seating suited to both private residences and executive lounges.",
-};
+export async function generateMetadata({
+  params,
+}: ProductPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+
+  if (!product) {
+    return { title: "Product not found", robots: { index: false } };
+  }
+
+  return {
+    title: product.name,
+    description: product.description ?? undefined,
+    alternates: { canonical: `${SITE_BASE_URL}/products/${product.slug}` },
+  };
+}
 
 // The segment opts into the documented blocking mode (instant = false) so
 // unknown slugs render per request (Next 16 cacheComponents; the shared
@@ -49,6 +62,14 @@ export async function generateStaticParams() {
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
 };
+
+// schema.org availability for each catalogue value (real data — never
+// hard-coded "InStock", which would be false markup for made-to-order rows).
+const AVAILABILITY_BY_VALUE = {
+  in_stock: "https://schema.org/InStock",
+  made_to_order: "https://schema.org/MadeToOrder",
+  out_of_stock: "https://schema.org/OutOfStock",
+} as const;
 
 export default async function ProductDetailPage({ params }: ProductPageProps) {
   const { slug } = await params;
@@ -78,6 +99,33 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const related = await listRelatedProducts(product.categoryId, product.id, 4);
 
+  // Product structured data (Phase 6, DESIGN §7): real catalogue values only —
+  // no price key for price-on-request pieces. Serialized with `<` escaped so
+  // no value can break out of the script element (AGENTS §13).
+  const productUrl = `${SITE_BASE_URL}/products/${product.slug}`;
+  const rawImage = product.images[0] ?? product.imageUrl;
+  const image = rawImage
+    ? new URL(normalizePublicImagePath(rawImage), SITE_BASE_URL).toString()
+    : undefined;
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    ...(product.description ? { description: product.description } : {}),
+    ...(product.categoryName ? { category: product.categoryName } : {}),
+    ...(image ? { image } : {}),
+    brand: { "@type": "Brand", name: "Foshan Furniture" },
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      priceCurrency: "KES",
+      ...(product.price !== null ? { price: product.price } : {}),
+      ...(product.availability
+        ? { availability: AVAILABILITY_BY_VALUE[product.availability] }
+        : {}),
+    },
+  };
+
   // Real gallery list (Phase 3.4): product_images rows, normalised for
   // <Image>. `undefined` (no rows and no cover) keeps the static fallback
   // inside ProductGallery — a configured product never borrows another
@@ -99,6 +147,12 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   return (
     <main>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(productJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <div className="mx-auto max-w-content px-6 py-10 lg:py-16">
         <FadeRise>
           <ProductInfo

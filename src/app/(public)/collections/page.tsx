@@ -5,6 +5,7 @@ import { CollectionsToolbar } from "@/components/collections/CollectionsToolbar"
 import { LoadMoreButton } from "@/components/collections/LoadMoreButton";
 import { ProductGrid } from "@/components/collections/ProductGrid";
 import { SubCategoryChips } from "@/components/collections/SubCategoryChips";
+import { SITE_BASE_URL } from "@/config/site";
 import { getCategories } from "@/features/categories/queries";
 import { getProducts } from "@/features/products/queries";
 import { hasSupabase } from "@/lib/env";
@@ -24,9 +25,10 @@ import { hasSupabase } from "@/lib/env";
  */
 
 export const metadata: Metadata = {
-  title: "Furniture Catalogue — Foshan Furniture Industry Limited",
+  title: "Furniture Catalogue",
   description:
     "Explore our curated pieces for home, office, and outdoor living.",
+  alternates: { canonical: `${SITE_BASE_URL}/collections` },
 };
 
 export default async function CollectionsPage() {
