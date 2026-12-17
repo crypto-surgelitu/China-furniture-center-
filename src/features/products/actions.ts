@@ -571,6 +571,60 @@ export async function deleteProductImages(
   return { success: true };
 }
 
+export type ReorderProductImagesResult =
+  | { success: true }
+  | { success: false; error: string };
+
+/**
+ * Rewrites `sort_order` for a product's gallery rows to match the given URL
+ * order (Phase 9.3): position i in `urls` becomes `sort_order = i`, so the
+ * first URL is the cover the public gallery shows first. Staff-only. The
+ * updates run one row at a time (no RPC exists and the schema is unchanged
+ * for this phase); rows whose URL no longer matches simply skip.
+ */
+export async function reorderProductImages(
+  productId: string,
+  urls: string[],
+): Promise<ReorderProductImagesResult> {
+  const { requireStaff, createSupabaseServerClient, invalidateTag } =
+    await loadServerModules();
+
+  const staff = await requireStaff();
+  if (!staff.ok) return { success: false, error: "Sign in to continue." };
+
+  const parsedId = productIdSchema.safeParse(productId);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid product id." };
+  }
+
+  const parsed = z
+    .array(z.string().trim().min(1).max(500))
+    .min(1)
+    .safeParse(urls);
+  if (!parsed.success) {
+    return { success: false, error: "Invalid image list." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  for (const [index, url] of parsed.data.entries()) {
+    // The generated Update type requires `url` — re-writing the same value is
+    // a no-op on the row we match by url (src/types/database.ts is generated).
+    const { error } = await supabase
+      .from("product_images")
+      .update({ sort_order: index, url })
+      .eq("product_id", parsedId.data)
+      .eq("url", url);
+    if (error) {
+      return { success: false, error: "The image order could not be saved." };
+    }
+  }
+
+  invalidateTag("products");
+  invalidateTag("admin-products");
+
+  return { success: true };
+}
+
 export async function setProductStatus(
   productId: string,
   status: z.infer<typeof productStatusInputSchema>["status"],

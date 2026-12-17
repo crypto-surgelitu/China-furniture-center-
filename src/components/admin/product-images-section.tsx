@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
-import { CircleAlert, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, LoaderCircle, Plus, Star, Trash2 } from "lucide-react";
 
 import { AdminCard } from "@/components/admin/admin-card";
 import { buttonVariants } from "@/components/ui/button";
 import {
   deleteProductImages,
+  reorderProductImages,
   uploadProductImage,
 } from "@/features/products/actions";
 import { normalizePublicImagePath } from "@/lib/utils";
@@ -26,6 +27,12 @@ import { normalizePublicImagePath } from "@/lib/utils";
  * / WebP / GIF, ≤ 5 MB) so bad picks fail fast with the same messages;
  * every server failure renders the action's error verbatim in one
  * role="alert" banner. Per-file busy spinners cover both upload and delete.
+ *
+ * Phase 9.3: uploaded cards are native-HTML5 draggable and reorder through
+ * `reorderProductImages(productId, urls)` (sort_order = index — the first
+ * image is the public gallery's cover); "Set as cover" moves a card to the
+ * front. Reorders are optimistic and roll back on failure. Staged (not yet
+ * uploaded) files have no rows to reorder and stay put until they flush.
  */
 
 const ALLOWED_TYPES = [
@@ -62,11 +69,44 @@ export function ProductImagesSection({
   const [staged, setStaged] = useState<StagedFile[]>([]);
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Phase 9.3: index of the card being dragged (native HTML5 drag-and-drop).
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   function markBusy(key: string, busy: boolean) {
     setBusyKeys((prev) =>
       busy ? [...prev, key] : prev.filter((item) => item !== key),
     );
+  }
+
+  // Optimistic reorder: the row order persists through reorderProductImages
+  // (sort_order = index); a failure restores the previous order and explains.
+  async function persistOrder(next: string[], previous: string[]) {
+    if (!productId) return;
+    const result = await reorderProductImages(productId, next);
+    if (!result.success) {
+      setImages(previous);
+      setErrorMessage(result.error);
+    }
+  }
+
+  function handleDrop(targetIndex: number) {
+    setDragIndex(null);
+    const from = dragIndex;
+    if (from === null || from === targetIndex) return;
+    const previous = images;
+    const next = [...images];
+    const [moved] = next.splice(from, 1);
+    next.splice(targetIndex, 0, moved);
+    setImages(next);
+    void persistOrder(next, previous);
+  }
+
+  function handleSetAsCover(url: string) {
+    if (images[0] === url) return;
+    const previous = images;
+    const next = [url, ...images.filter((item) => item !== url)];
+    setImages(next);
+    void persistOrder(next, previous);
   }
 
   async function upload(file: File, key: string) {
@@ -230,10 +270,26 @@ export function ProductImagesSection({
               )}
             </li>
           ))}
-          {images.map((url) => (
+          {images.map((url, index) => (
             <li
               key={url}
-              className="relative aspect-square overflow-hidden rounded-lg border border-hairline bg-ivory"
+              draggable
+              onDragStart={(event) => {
+                setDragIndex(index);
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", String(index));
+              }}
+              onDragEnd={() => setDragIndex(null)}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDrop(index);
+              }}
+              className={`relative aspect-square cursor-grab overflow-hidden rounded-lg border bg-ivory active:cursor-grabbing ${
+                dragIndex === index
+                  ? "border-brand-red opacity-80 shadow-sm"
+                  : "border-hairline"
+              }`}
             >
               <Image
                 src={normalizePublicImagePath(url)}
@@ -242,6 +298,21 @@ export function ProductImagesSection({
                 sizes="(min-width: 1024px) 25vw, 50vw"
                 className="object-cover"
               />
+              {index === 0 ? (
+                <span className="absolute top-2 left-2 rounded-lg border border-hairline bg-ivory px-2 py-1 text-xs font-medium tracking-label text-charcoal">
+                  Cover
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSetAsCover(url)}
+                  aria-label="Set as cover"
+                  className="absolute top-2 left-2 flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-ivory px-2.5 text-xs font-medium tracking-label text-charcoal transition-colors duration-200 hover:border-brand-red hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <Star className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                  Cover
+                </button>
+              )}
               {busyKeys.includes(url) ? (
                 <span className="absolute inset-0 flex items-center justify-center bg-ivory/80">
                   <LoaderCircle
