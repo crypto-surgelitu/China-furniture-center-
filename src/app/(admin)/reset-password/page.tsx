@@ -12,8 +12,8 @@ import { ResetPasswordForm } from "./reset-password-form";
  * /admin URL space) on purpose: src/proxy.ts redirects SIGNED-OUT /admin/*
  * requests to /admin/login, and this screen must load signed out to consume
  * the recovery session (owner brief, STEP 2 note; the brief's stage list
- * names this exact path). Same chrome as the login screen. The update action
- * is missing — see the form's NEEDS-BACKEND note and docs/TASKS.md §6.
+ * names this exact path). Same chrome as the login screen. The form is wired
+ * to `updatePassword` (Phase 4.1b).
  */
 
 export const metadata: Metadata = {
