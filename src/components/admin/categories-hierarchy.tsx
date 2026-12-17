@@ -4,15 +4,16 @@ import { useState } from "react";
 import { ChevronDown, GripVertical, Tags } from "lucide-react";
 
 import { AdminCard } from "@/components/admin/admin-card";
+import { CategoryRenameForm } from "@/components/admin/category-rename-form";
 import type { CategoryTree } from "@/features/categories/types";
 
 /**
  * Admin Categories hierarchy card (DESIGN.md §9 screen 11, Stitch export
  * "Admin Categories"): top-level categories with their two-level children and
- * a per-group expand/collapse toggle. The export's mutation affordances (drag
- * to reorder, Rename, Delete, + Add sub-category) render DISABLED: no category
- * actions exist yet (docs/API.md §6 "proposed — NOT implemented") and the
- * screen is flagged NEEDS-BACKEND in docs/TASKS.md §6 (Phase 3.9). The
+ * a per-group expand/collapse toggle. Phase 4.2b: Rename is wired to
+ * `updateCategory(id, { name })` via CategoryRenameForm. The export's other
+ * mutation affordances (drag to reorder, Delete, + Add sub-category) still
+ * render DISABLED — no contracts exist (docs/TASKS.md, Option 3). The
  * export's "[24]" product-count badges are omitted — no product-count
  * contract exists (AGENTS.md §2.4, no invented numbers). Each row shows the
  * fields the admin brief requires: name, slug, sort order, and parent for
@@ -123,7 +124,10 @@ export function CategoriesHierarchy({
                       {isCollapsed ? (
                         <DisabledAction label="+ Add sub-category" tone="red" />
                       ) : null}
-                      <DisabledAction label="Rename" />
+                      <CategoryRenameForm
+                        categoryId={group.id}
+                        name={group.name}
+                      />
                       <DisabledAction label="Delete" tone="taupe" />
                     </div>
                   </div>
@@ -159,7 +163,10 @@ export function CategoriesHierarchy({
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
-                            <DisabledAction label="Rename" />
+                            <CategoryRenameForm
+                              categoryId={child.id}
+                              name={child.name}
+                            />
                             <DisabledAction label="Delete" tone="taupe" />
                           </div>
                         </div>

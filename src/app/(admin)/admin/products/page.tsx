@@ -9,22 +9,19 @@ import { AdminCard } from "@/components/admin/admin-card";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ProductsTable } from "@/components/admin/products-table";
 import { buttonVariants } from "@/components/ui/button";
-import { getProducts } from "@/features/products/queries";
+import { getAdminProducts } from "@/features/products/queries";
 import { requireStaff } from "@/server/auth";
 
 /**
  * Admin Products list (DESIGN.md §9 screen 9, Phase 3.8). requireStaff() is
- * the real gate (AGENTS.md §8). Rows come from the read contract
- * `getProducts()` and the delete flow from `deleteProduct(productId)`
+ * the real gate (AGENTS.md §8). Rows come from the staff-gated read contract
+ * `getAdminProducts()` (Phase 4.2 — drafts included, soft-deleted excluded)
+ * and the delete flow from `deleteProduct(productId)`
  * (soft delete) inside ProductsTable.
  *
- * KNOWN GAP (docs/TASKS.md §6 NEEDS-BACKEND — `getAdminProducts`): the only
- * product read contract runs on the anonymous client, so it returns
- * published, non-deleted rows only (50-row cap): the drafts the Stitch
- * export shows cannot appear here until the staff-gated products read
- * lands. The rest of the export's controls (category/status filters, bulk
- * actions, pagination) wait on backend contracts too — `bulkDeleteProducts`
- * and pagination are explicitly unimplemented (docs/API.md §14).
+ * The export's category/status filters, bulk actions and pagination still
+ * wait on backend contracts — `bulkDeleteProducts` and pagination are
+ * explicitly unimplemented (docs/API.md §14).
  *
  * Same render shape as the dashboard (docs/TASKS.md Phase 3.6 convention):
  * `await connection()` + the data subtree behind Suspense.
@@ -56,7 +53,7 @@ async function ProductsData() {
   const staff = await requireStaff();
   if (!staff.ok) redirect("/admin/login");
 
-  const products = await getProducts({ limit: 50 });
+  const products = await getAdminProducts();
 
   return (
     <>

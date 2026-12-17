@@ -9,23 +9,16 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { buttonVariants } from "@/components/ui/button";
 import { getCategories } from "@/features/categories/queries";
-import { getProducts } from "@/features/products/queries";
+import { getAdminProduct } from "@/features/products/queries";
 import { productIdSchema } from "@/features/products/schemas";
 import { requireStaff } from "@/server/auth";
 
 /**
  * Admin "Edit product" route (DESIGN.md §9 "Add / Edit product", Phase 3.7).
- * The shared ProductForm is pre-filled from the server fetch below and its
+ * The shared ProductForm is pre-filled from the staff-gated
+ * `getAdminProduct(productId)` read (Phase 4.2 — drafts editable) and its
  * `updateProduct({ productId, ...formData })` submit. requireStaff() is the
  * real gate (AGENTS.md §8).
- *
- * KNOWN GAP (docs/TASKS.md §6 NEEDS-BACKEND — `getAdminProduct`): no
- * staff-gated product read exists yet (docs/API.md §14 lists
- * `getAdminProduct` as not implemented), so the fetch uses the only read
- * contract available, `getProducts()`, which runs on the anonymous client:
- * it returns published, non-deleted rows only and is capped at 50. A draft
- * or soft-deleted product therefore shows the "Product not found" state
- * below until the staff-gated `getAdminProduct(productId)` contract lands.
  *
  * Same render shape as the dashboard (docs/TASKS.md Phase 3.6 convention):
  * `await connection()` + the data subtree behind Suspense.
@@ -89,11 +82,10 @@ async function EditProductData({ params }: AdminEditProductPageProps) {
 
   if (!parsedId.success) return <ProductNotFound />;
 
-  const [categories, products] = await Promise.all([
+  const [categories, product] = await Promise.all([
     getCategories(),
-    getProducts({ limit: 50 }),
+    getAdminProduct(parsedId.data),
   ]);
-  const product = products.find((item) => item.id === parsedId.data);
 
   if (!product) return <ProductNotFound />;
 

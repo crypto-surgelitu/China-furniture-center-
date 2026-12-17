@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -19,12 +20,10 @@ import { requireStaff } from "@/server/auth";
  * (RLS returns categories to everyone), grouped into the two-level tree the
  * database enforces (`prevent_category_cycle()`).
  *
- * KNOWN GAP (docs/TASKS.md §6 NEEDS-BACKEND Phase 3.9): no category actions
- * exist — `createCategory`, `updateCategory`, `deleteCategory` and
- * `reorderCategories` are the proposed contract in docs/API.md §6 but are NOT
- * implemented, so every mutation affordance on this screen renders disabled,
- * including "+ Add category" (the /admin/categories/new route does not exist
- * either). Flip each control to a live action when the backend contracts land.
+ * Phase 4.2b: create and rename are wired (`createCategory` in
+ * CategoryAddForm, `updateCategory` in CategoryRenameForm). Delete and
+ * drag-reorder stay DISABLED — no contracts exist (docs/TASKS.md, Option 3);
+ * the header button anchors to the add panel (`#add-category`).
  *
  * Render shape follows the Phase 3.6 admin convention: `await connection()` +
  * the data subtree behind Suspense.
@@ -76,16 +75,15 @@ async function CategoriesData() {
             Organize showroom collections and sub-categories.
           </p>
         </div>
-        <button
-          type="button"
-          disabled
+        <Link
+          href="#add-category"
           className={buttonVariants({
             className: "min-h-11 px-5 py-2.5 tracking-label",
           })}
         >
           <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
           + Add category
-        </button>
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
