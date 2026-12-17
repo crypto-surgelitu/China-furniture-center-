@@ -5,7 +5,12 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { env } from '@/lib/env';
-import { checkRateLimit, recordRateLimitHit } from '@/lib/rate-limit';
+import {
+  checkRateLimit,
+  isLoopbackIp,
+  recordRateLimitHit,
+  resolveClientIp,
+} from '@/lib/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
 import { requireStaffSession } from '@/server/auth';
 
@@ -17,12 +22,15 @@ import { requireStaffSession } from '@/server/auth';
 // `updatePassword` sets a new password for the current (possibly recovery)
 // session.
 //
-// Rate limiting (Phase 4.1): the in-memory sliding-window limiter
-// (@/lib/rate-limit) guards signIn (5 attempts / 15 min, failures counted)
-// and sendPasswordResetEmail (3 attempts / 15 min, sends counted), keyed by
-// email and client IP. Per-process state — a serverless restart resets the
-// counters. Enough to blunt brute force; swap the limiter internals for a
-// shared store later without changing these call sites.
+// Rate limiting (Phase 4.1, hardened Phase 5.1): the in-memory sliding-window
+// limiter (@/lib/rate-limit) guards signIn (5 attempts / 15 min, failures
+// counted) and sendPasswordResetEmail (3 attempts / 15 min, sends counted),
+// keyed by email and client IP. The client IP is resolved from the trusted
+// Vercel forwarding headers / the left-most valid x-forwarded-for hop.
+// Per-process state — a serverless restart resets the counters. Enough to
+// blunt brute force; swap the limiter internals for a shared store later
+// without changing these call sites. Loopback requests in development skip
+// the limiter; production always enforces it.
 
 const DASHBOARD_REDIRECT = '/admin/dashboard';
 
@@ -64,10 +72,18 @@ const emailInputSchema = z
 // policy) — the server just enforces the same bounds the client shows.
 const newPasswordSchema = z.string().min(1, 'Password is required.').max(200);
 
-/** Best-effort client IP for rate-limit keys (first x-forwarded-for hop). */
+/** Client IP from the request headers (Vercel / x-forwarded-for aware). */
 async function clientIp(): Promise<string> {
-  const forwarded = (await headers()).get('x-forwarded-for');
-  return forwarded?.split(',')[0]?.trim() || 'local';
+  return resolveClientIp(await headers());
+}
+
+/**
+ * Local development convenience only: loopback clients (localhost /
+ * 127.0.0.1 / ::1, or no proxy header) skip the limiter so local testing is
+ * never locked out. Production always enforces the limit.
+ */
+function bypassRateLimitForLocalDev(ip: string): boolean {
+  return process.env.NODE_ENV !== 'production' && isLoopbackIp(ip);
 }
 
 function rateLimitKeys(
@@ -97,32 +113,34 @@ export async function signIn(
     };
   }
 
-  const keys = rateLimitKeys(
-    'signin',
-    parsed.data.email.toLowerCase(),
-    await clientIp(),
-  );
-  const emailCheck = checkRateLimit(
-    keys.email,
-    SIGN_IN_LIMIT,
-    SIGN_IN_WINDOW_MS,
-  );
-  const ipCheck = checkRateLimit(keys.ip, SIGN_IN_LIMIT, SIGN_IN_WINDOW_MS);
-  const blocked = !emailCheck.allowed
-    ? emailCheck
-    : !ipCheck.allowed
-      ? ipCheck
-      : null;
-  if (blocked && !blocked.allowed) {
-    const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
-    return {
-      success: false,
-      error: `Too many sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-    };
+  const ip = await clientIp();
+  const keys = rateLimitKeys('signin', parsed.data.email.toLowerCase(), ip);
+  const skipRateLimit = bypassRateLimitForLocalDev(ip);
+
+  if (!skipRateLimit) {
+    const emailCheck = checkRateLimit(
+      keys.email,
+      SIGN_IN_LIMIT,
+      SIGN_IN_WINDOW_MS,
+    );
+    const ipCheck = checkRateLimit(keys.ip, SIGN_IN_LIMIT, SIGN_IN_WINDOW_MS);
+    const blocked = !emailCheck.allowed
+      ? emailCheck
+      : !ipCheck.allowed
+        ? ipCheck
+        : null;
+    if (blocked && !blocked.allowed) {
+      const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
+      return {
+        success: false,
+        error: `Too many sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      };
+    }
   }
 
   // Failed credentials and non-staff sessions both count against the limit.
   const recordFailure = (): void => {
+    if (skipRateLimit) return;
     recordRateLimitHit(keys.email, SIGN_IN_WINDOW_MS);
     recordRateLimitHit(keys.ip, SIGN_IN_WINDOW_MS);
   };
@@ -189,14 +207,17 @@ export async function sendPasswordResetEmail(
   // Sends are counted, not failures — the goal is to stop reset-email
   // flooding — and the throttled answer stays identical to a real send so
   // the visitor learns nothing (whether the address exists or was limited).
-  const keys = rateLimitKeys('reset', parsed.data, await clientIp());
-  const emailCheck = checkRateLimit(keys.email, RESET_LIMIT, RESET_WINDOW_MS);
-  const ipCheck = checkRateLimit(keys.ip, RESET_LIMIT, RESET_WINDOW_MS);
-  if (!emailCheck.allowed || !ipCheck.allowed) {
-    return { success: true, message: GENERIC_RESET_MESSAGE };
+  const ip = await clientIp();
+  const keys = rateLimitKeys('reset', parsed.data, ip);
+  if (!bypassRateLimitForLocalDev(ip)) {
+    const emailCheck = checkRateLimit(keys.email, RESET_LIMIT, RESET_WINDOW_MS);
+    const ipCheck = checkRateLimit(keys.ip, RESET_LIMIT, RESET_WINDOW_MS);
+    if (!emailCheck.allowed || !ipCheck.allowed) {
+      return { success: true, message: GENERIC_RESET_MESSAGE };
+    }
+    recordRateLimitHit(keys.email, RESET_WINDOW_MS);
+    recordRateLimitHit(keys.ip, RESET_WINDOW_MS);
   }
-  recordRateLimitHit(keys.email, RESET_WINDOW_MS);
-  recordRateLimitHit(keys.ip, RESET_WINDOW_MS);
 
   // Origin comes from validated env (NEXT_PUBLIC_APP_URL, falling back to
   // NEXT_PUBLIC_SITE_URL and localhost in development).
@@ -269,14 +290,16 @@ export async function updatePassword(
 export async function updateStaffPassword(
   newPassword: string,
 ): Promise<UpdatePasswordResult> {
-  const parsed = newPasswordSchema.safeParse(newPassword);
-  if (!parsed.success) {
-    return { success: false, error: 'Enter a valid new password.' };
-  }
-
+  // Staff-only action: check the session before validating input so an
+  // unauthenticated caller always gets the same plain refusal.
   const staff = await requireStaffSession();
   if (!staff.ok) {
     return { success: false, error: 'Sign in to continue.' };
+  }
+
+  const parsed = newPasswordSchema.safeParse(newPassword);
+  if (!parsed.success) {
+    return { success: false, error: 'Enter a valid new password.' };
   }
 
   const supabase = await createSupabaseServerClient();

@@ -33,9 +33,18 @@ internal error text and stack traces never reach the UI.
 - **Session client:** `createSupabaseServerClient()` from
   `@/lib/supabase-server` (async; every call is awaited). Staff writes go
   through the session client so RLS policies and audit triggers stay in force.
-- **Rate limiting:** temporarily removed from the auth actions (the former
-  imports pointed at modules that never existed in this repo). A shared
-  limiter must be restored before production — tracked in `docs/TASKS.md`.
+- **Rate limiting (Phase 4.1, hardened Phase 5.1):** `src/lib/rate-limit.ts` is
+  an in-memory sliding-window limiter guarding `signIn` (5 failed attempts /
+  15 min, keyed by lowercased email + client IP) and
+  `sendPasswordResetEmail` (3 sends / 15 min, keyed by email + client IP;
+  throttled requests return the same generic success). `resolveClientIp()`
+  reads the trusted Vercel forwarding headers (`x-vercel-forwarded-for`,
+  `x-forwarded-for`, `x-real-ip`) and takes the left-most valid IP hop; a
+  request with no usable forwarding header resolves to `local`. Loopback /
+  local requests bypass the limiter **only** when `NODE_ENV !== 'production'`
+  (development convenience); production always enforces. State is per-process
+  (a serverless restart resets counters); a shared store is still required
+  before production scale-up — tracked in `docs/TASKS.md`.
 - **Database writes:** no raw SQL string concatenation; Supabase client
   queries or RPCs only. Public catalogue reads are cached with
   `unstable_cache` and invalidated by tag (`products`, `categories`,
@@ -55,6 +64,10 @@ internal error text and stack traces never reach the UI.
   TOTP redirect.
 - Invalid input or bad credentials → one generic `{ success: false, error }`
   (no account enumeration).
+- Rate limit: 5 failed attempts per 15 minutes per lowercased email and per
+  client IP (in-memory). Exceeding either returns the plain "Too many sign-in
+  attempts..." message with the wait time; successful sign-ins do not count.
+  Loopback requests in development skip the limiter; production enforces it.
 
 #### `sendPasswordResetEmail(email: string)`
 
@@ -67,14 +80,31 @@ internal error text and stack traces never reach the UI.
 - **Non-enumeration:** every valid email returns the same generic success
   message whatever Supabase answers (unknown account, rate limit, delivery
   failure). Invalid format returns `{ success: false, error }`.
+- Rate limit: 3 sends per 15 minutes per email and per client IP (in-memory,
+  sends counted). A throttled request still returns the same generic success
+  message. Loopback requests in development skip the limiter; production
+  enforces it.
 
 #### `signOut()`
 
 - Clears the Supabase session through `createSupabaseServerClient()` and
   redirects to `/admin/login`. Used as `<form action={signOut}>` in
   `src/components/admin/admin-top-header.tsx`.
-- **Frontend dependency:** the `/reset-password` password-update action is
-  still missing (see `docs/TASKS.md`).
+
+#### `updatePassword(newPassword: string)` (recovery session)
+
+- **Result:** `{ success: true; message: string } | { success: false; error: string }`.
+- Zod: 1–200 characters. Requires a valid Supabase session (`getUser()`
+  first — the recovery session from the emailed reset link), then calls
+  `auth.updateUser({ password })`. Missing/expired session → plain error,
+  never a throw. Wired to the `/reset-password` form.
+
+#### `updateStaffPassword(newPassword: string)` (staff settings)
+
+- **Result:** `{ success: true; message: string } | { success: false; error: string }`.
+- `requireStaffSession()` runs first (unauthenticated callers always get
+  "Sign in to continue."), then Zod 1–200 and `auth.updateUser({ password })`
+  on the live staff session. Wired to the Settings change-password form.
 
 ---
 
@@ -218,11 +248,14 @@ Types live in each feature's `types.ts`; Zod contracts in `schemas.ts`.
 
 ## 9. Known open items (tracked in `docs/TASKS.md`)
 
-- Rate limiting is not applied to `signIn` / `sendPasswordResetEmail`.
-- The `/reset-password` password-update action is not implemented (the form
-  submit is disabled), so reset emails land on a dead form.
+- Rate limiting on the auth actions is in-memory and per-process; a shared
+  store is required before production scale-up. Public `submitEnquiry` has
+  the database dual-key trigger plus a honeypot but no per-IP limiter or
+  Turnstile check in code yet.
 - Bootstrap credentials live in the gitignored, untracked
   `docs/ADMIN-CREDENTIALS.md`; rotate the password and remove the file after
   first login.
 - No authentication audit trail for sign-in events; no automated guard/RLS
-  test scripts exist in `package.json`.
+  test scripts exist in `package.json`. The live Supabase RLS state should be
+  confirmed in the dashboard by the owner (repo migrations are the source of
+  truth for the intended policies).
