@@ -5,10 +5,10 @@
  * the 4:3 map block with "Get directions".
  *
  * Phase 5.1 (owner directive): the decorative map image is replaced with a
- * responsive OpenStreetMap embed (no API key). The showroom address is still
- * the placeholder [ADDRESS HERE], so the map is deliberately city-level —
+ * responsive OpenStreetMap embed (no API key). The map stays city-level —
  * Mombasa, Kenya, the documented founding city (DESIGN.md §1a) — with NO
- * invented pin. The exact pin drops in when the owner confirms the address.
+ * invented pin; the caption shows the saved site_settings address (Phase 7.1),
+ * falling back to the src/config/site.ts placeholder when empty.
  *
  * Phase 3.2 (owner wiring): values come from the site_settings row passed as
  * a prop (server-side fetch); src/config/site.ts remains the client fallback
@@ -70,8 +70,9 @@ export function ContactInfo({ settings }: { settings?: SiteSettings | null }) {
 
       <div className="space-y-3">
         {/* Responsive OpenStreetMap embed (no API key) — city-level Mombasa, the
-            documented founding city (DESIGN.md §1a). No invented showroom pin:
-            the marker drops in together with the confirmed [ADDRESS HERE]. */}
+            documented founding city (DESIGN.md §1a). No invented showroom pin;
+            the caption shows the saved showroom address with the siteConfig
+            placeholder fallback (Phase 7.1). */}
         <div className="aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-secondary">
           <iframe
             title="OpenStreetMap showing Mombasa, Kenya"
@@ -83,7 +84,7 @@ export function ContactInfo({ settings }: { settings?: SiteSettings | null }) {
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-sm text-muted-foreground">
-            Mombasa, Kenya — showroom pin pending [ADDRESS HERE]
+            Mombasa, Kenya — {settings?.address || siteConfig.contact.address}
           </span>
           <a
             href="https://www.openstreetmap.org/#map=13/-4.0435/39.6682"

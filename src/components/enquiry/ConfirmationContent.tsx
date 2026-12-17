@@ -4,6 +4,7 @@ import { Check, MessageCircle } from "lucide-react";
 import { FadeRise } from "@/components/home/fade-rise";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,18 +14,35 @@ import { cn } from "@/lib/utils";
  * screen has no icon image), the export's headline and supporting line, and the
  * export's two CTAs with REAL destinations (owner direction 2026-12-14):
  * "Continue browsing" → /collections (outline) and "Chat on WhatsApp" → the
- * wa.me link using the SAME digit-strip logic as WhatsAppButton.tsx (reads
- * NEXT_PUBLIC_WHATSAPP_NUMBER via siteConfig.contact.whatsapp, falls back to the
- * placeholder) with the owner's follow-up pre-filled message. Static page — no
- * backend logic or form submission (owner instruction).
+ * wa.me link using the SAME digit-strip logic as WhatsAppButton.tsx with the
+ * owner's follow-up pre-filled message.
+ *
+ * Phase 7.1b (owner bugfix): this is a server component, so it reads the
+ * public site_settings row server-side (the Footer / VisitOrEnquire pattern)
+ * and the admin-saved WhatsApp number now reaches this CTA. Number precedence:
+ * site_settings.whatsapp → src/config/site.ts (NEXT_PUBLIC_WHATSAPP_NUMBER);
+ * each candidate must yield at least one digit. With no digits anywhere the
+ * WhatsApp CTA is not rendered (no recipient-less wa.me link — Phase 3.4 QA).
  */
 
 const FOLLOW_UP_MESSAGE =
   "Hi, I just submitted an enquiry and would like to follow up.";
 
-export function ConfirmationContent() {
-  const phoneNumber = siteConfig.contact.whatsapp.replace(/[^0-9]/g, "");
-  const whatsappHref = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(FOLLOW_UP_MESSAGE)}`;
+export async function ConfirmationContent() {
+  const settings = await getSiteSettings();
+  let phoneNumber = "";
+  for (const candidate of [settings?.whatsapp, siteConfig.contact.whatsapp]) {
+    if (typeof candidate !== "string") continue;
+    const digits = candidate.replace(/[^0-9]/g, "");
+    if (digits.length > 0) {
+      phoneNumber = digits;
+      break;
+    }
+  }
+  const whatsappHref =
+    phoneNumber.length > 0
+      ? `https://wa.me/${phoneNumber}?text=${encodeURIComponent(FOLLOW_UP_MESSAGE)}`
+      : null;
 
   return (
     <section>
@@ -49,18 +67,20 @@ export function ConfirmationContent() {
             >
               Continue browsing
             </Link>
-            <Link
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                buttonVariants(),
-                "min-h-11 w-full gap-2.5 px-7 text-xs font-medium uppercase tracking-label sm:w-auto",
-              )}
-            >
-              <MessageCircle aria-hidden="true" className="size-5" strokeWidth={1.5} />
-              Chat on WhatsApp
-            </Link>
+            {whatsappHref !== null ? (
+              <Link
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  buttonVariants(),
+                  "min-h-11 w-full gap-2.5 px-7 text-xs font-medium uppercase tracking-label sm:w-auto",
+                )}
+              >
+                <MessageCircle aria-hidden="true" className="size-5" strokeWidth={1.5} />
+                Chat on WhatsApp
+              </Link>
+            ) : null}
           </div>
         </div>
       </FadeRise>

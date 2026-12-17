@@ -1,21 +1,25 @@
 import { FadeRise } from "@/components/home/fade-rise";
 import { siteConfig } from "@/config/site";
+import { getSiteSettings } from "@/features/settings/queries";
 
 /**
  * About "Visit or enquire" strip — Stitch export (screen
  * 7a03ca09a73c4707b00e1a3c8e92be62): intro copy beside the contact details.
- * Values come from siteConfig.contact (currently the DESIGN.md §11 bracketed
- * placeholders), mirroring the Home contact strip so both stay data-driven.
+ * Phase 7.1 (owner bugfix): values come from the public site_settings row
+ * server-side — the same pattern as Footer and ContactStrip — with
+ * src/config/site.ts as the fallback for empty columns (DESIGN.md §11
+ * placeholders until the owner supplies real values).
  */
 
-const contactItems = [
-  { label: "Address", value: siteConfig.contact.address },
-  { label: "Opening hours", value: siteConfig.contact.hours },
-  { label: "Phone", value: siteConfig.contact.phone },
-  { label: "Email", value: siteConfig.contact.email },
-] as const;
+export async function VisitOrEnquire() {
+  const settings = await getSiteSettings();
+  const contactItems = [
+    { label: "Address", value: settings?.address || siteConfig.contact.address },
+    { label: "Opening hours", value: settings?.hours || siteConfig.contact.hours },
+    { label: "Phone", value: settings?.phone || siteConfig.contact.phone },
+    { label: "Email", value: settings?.email || siteConfig.contact.email },
+  ] as const;
 
-export function VisitOrEnquire() {
   return (
     <section id="contact-strip" className="border-t border-border bg-background">
       <FadeRise>
