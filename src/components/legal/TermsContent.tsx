@@ -2,37 +2,99 @@ import { FadeRise } from "@/components/home/fade-rise";
 import { cn } from "@/lib/utils";
 
 /**
- * Terms and Conditions content — Stitch export (project 5487036220347946674,
- * screen b89a774dab834c00974374bda4a7fee8): a page-header band ("Legal"
- * eyebrow, headline, last-updated line) followed by the export's two-column
- * editorial layout — a sticky left table of contents and seven numbered
- * clauses in the right column, each an h2 with hairline dividers.
+ * Terms and Conditions content — Stitch export layout (project
+ * 5487036220347946674, screen b89a774dab834c00974374bda4a7fee8): a
+ * page-header band ("Legal" eyebrow, headline, last-updated line) followed by
+ * the two-column editorial layout — a sticky left table of contents and seven
+ * numbered clauses in the right column, each an h2 with hairline dividers.
  *
- * The export ships every clause body as the placeholder
- * [TERMS AND CONDITIONS CONTENT HERE] (DESIGN.md §11) — rendered verbatim until
- * the owner supplies the legal copy; the export's date field uses the owner's
- * [EFFECTIVE DATE HERE] placeholder (task instruction 2026-12-15). The TOC is
- * plain anchor links with the export's initial active state on clause 1 — the
- * export's inline scroll-spy script is deliberately not ported (record in
- * docs/TASKS.md if the owner wants it). Taupe-on-ivory copy uses
- * text-muted-foreground (5.18:1, AA); the export's charcoal/90 body maps to
- * text-foreground (no opacity dimming).
+ * Phase 5.3b (owner writing task): the export's [TERMS AND CONDITIONS CONTENT
+ * HERE] placeholders are replaced with real copy covering the owner's spec —
+ * catalogue/enquiry model (not a store), indicative product information,
+ * enquiries and quotations, warranties and specifications, limitation of
+ * liability, intellectual property, and governing law (Kenya) with the changes
+ * rule. Clause titles 4–6 were realigned from the export's
+ * Custom & Bespoke / Delivery & Inspection / Warranty & Care slots: the
+ * business facts behind bespoke and delivery terms are unknown and must not be
+ * invented (AGENTS.md §2), so those slots carry the liability/IP/warranty
+ * clauses the owner asked for.
+ *
+ * ANTI-HALLUCINATION: no contact details, no prices, no registration number
+ * (left as [to be added by owner]), no statute section numbers. The effective
+ * date stays the owner's [EFFECTIVE DATE HERE] placeholder. Taupe-on-ivory
+ * copy uses text-muted-foreground (5.18:1, AA); body copy uses
+ * text-foreground.
  */
 
-const clauses = [
-  { id: "overview", title: "1. Overview" },
-  { id: "catalogue-pricing", title: "2. Catalogue & Pricing" },
-  { id: "enquiries-quotations", title: "3. Enquiries & Quotations" },
-  { id: "custom-orders", title: "4. Custom & Bespoke Orders" },
-  { id: "delivery-inspection", title: "5. Delivery & Inspection" },
-  { id: "warranty-care", title: "6. Warranty & Care" },
-  { id: "governing-law", title: "7. Governing Law" },
-] as const;
+type Clause = {
+  id: string;
+  title: string;
+  body: string[];
+};
+
+const clauses: readonly Clause[] = [
+  {
+    id: "overview",
+    title: "1. Overview",
+    body: [
+      "This website is an online catalogue and enquiry platform operated by Foshan Furniture Industry Limited of Mombasa, Kenya (company registration number: [to be added by owner]). It is not an online store.",
+      "No sale, contract or payment is completed through this website. There is no shopping cart, checkout or payment facility: you browse the catalogue and enquire about the pieces you are interested in, and any order is agreed offline between you and the company — for example through an accepted written quotation.",
+    ],
+  },
+  {
+    id: "catalogue-pricing",
+    title: "2. Catalogue & Pricing",
+    body: [
+      "Product information on this website — including prices, availability, images, dimensions, materials and finishes — is provided as an indicative guide and may change without notice.",
+      "Nothing on this website constitutes a binding offer. Prices shown are indicative and are confirmed at enquiry; where a piece is marked “Price on request”, its price is quoted individually. Photographs are for illustration: colour, grain and texture can vary between pieces and images.",
+    ],
+  },
+  {
+    id: "enquiries-quotations",
+    title: "3. Enquiries & Quotations",
+    body: [
+      "Sending an enquiry — through the enquiry form, by email, by phone or via WhatsApp — is not an order and does not create a contract.",
+      "A binding agreement arises only when the company confirms your order in writing, for example by a quotation that you accept. Custom or bespoke pieces are quoted individually, and their specifications and terms are confirmed in writing before any order is placed.",
+    ],
+  },
+  {
+    id: "warranties-specifications",
+    title: "4. Warranties & Specifications",
+    body: [
+      "Specifications, materials, finishes and dimensions for a purchased piece are confirmed at enquiry and recorded in your quotation or order confirmation. Any warranty for a piece is the warranty stated in that confirmation; nothing on this website adds to or replaces it.",
+      "To the extent permitted by law, no warranty is implied by the content of this website.",
+    ],
+  },
+  {
+    id: "limitation-of-liability",
+    title: "5. Limitation of Liability",
+    body: [
+      "The content of this website is provided for general information. To the fullest extent permitted by law, Foshan Furniture Industry Limited is not liable for any loss or damage arising from decisions made solely on the basis of website content — including reliance on indicative prices, availability or product descriptions.",
+      "Nothing in these Terms limits any right you have under the laws of the Republic of Kenya that cannot be excluded by agreement.",
+    ],
+  },
+  {
+    id: "intellectual-property",
+    title: "6. Intellectual Property",
+    body: [
+      "All content on this website — including photographs, product descriptions, branding, logos and the site design — is the property of Foshan Furniture Industry Limited and is protected by applicable intellectual property laws.",
+      "You may not copy, reproduce, distribute or use any part of this website for commercial purposes without the company's prior written permission.",
+    ],
+  },
+  {
+    id: "governing-law",
+    title: "7. Governing Law & Changes",
+    body: [
+      "These Terms are governed by the laws of the Republic of Kenya, and any dispute relating to this website or its content is subject to the jurisdiction of the Kenyan courts.",
+      "We may update these Terms from time to time. The current version is always published on this page with its effective date, and your continued use of the website after an update means you accept the revised Terms.",
+    ],
+  },
+];
 
 export function TermsContent() {
   return (
     <>
-      {/* Page header band — export: bg-ivory + bottom hairline (tokens only). */}
+      {/* Page-header band — export: bg-ivory + bottom hairline (tokens only). */}
       <section className="border-b border-border bg-background">
         <FadeRise>
           <div className="mx-auto max-w-content px-6 py-16 md:py-24">
@@ -63,19 +125,11 @@ export function TermsContent() {
                     aria-label="Table of Contents"
                     className="flex flex-col border-l border-border"
                   >
-                    {clauses.map((clause, index) => (
+                    {clauses.map((clause) => (
                       <a
                         key={clause.id}
                         href={`#${clause.id}`}
-                        /* "location" (not "page") marks position within this
-                           document — ARIA-correct for same-page fragments. */
-                        aria-current={index === 0 ? "location" : undefined}
-                        className={cn(
-                          "-ml-px flex min-h-11 items-center border-l-2 py-2 pl-4 text-sm transition-colors duration-200 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
-                          index === 0
-                            ? "border-primary font-medium text-primary"
-                            : "border-transparent text-muted-foreground hover:text-primary",
-                        )}
+                        className="-ml-px flex min-h-11 items-center border-l-2 border-transparent py-2 pl-4 text-sm text-foreground transition-colors duration-200 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
                       >
                         {clause.title}
                       </a>
@@ -85,8 +139,9 @@ export function TermsContent() {
               </aside>
 
               {/* The legal document body is the self-contained composition →
-                  <article> (audit finding #1); clauses stay <section>s. */}
-              <article className="space-y-14 lg:col-span-8 lg:col-start-5">
+                  <article>; clauses stay <section>s. max-w-prose keeps the
+                  legal copy at a readable measure (Phase 5.3b style rule). */}
+              <article className="max-w-prose space-y-14 lg:col-span-8 lg:col-start-5">
                 {clauses.map((clause, index) => (
                   <section
                     key={clause.id}
@@ -102,7 +157,9 @@ export function TermsContent() {
                       {clause.title}
                     </h2>
                     <div className="space-y-4 text-base leading-relaxed text-foreground">
-                      <p>[TERMS AND CONDITIONS CONTENT HERE]</p>
+                      {clause.body.map((paragraph) => (
+                        <p key={paragraph}>{paragraph}</p>
+                      ))}
                     </div>
                   </section>
                 ))}

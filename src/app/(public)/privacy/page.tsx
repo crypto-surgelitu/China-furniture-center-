@@ -7,9 +7,9 @@ import { PrivacyContent } from "@/components/legal/PrivacyContent";
  * screen 68acc639f59a46cb9595e851592a8bbf): page-header band + the two-column
  * editorial layout (sticky TOC + intro + six numbered clauses + contact box),
  * all rendered by PrivacyContent. Navbar, Footer and the floating WhatsApp
- * button come from the root layout (DESIGN.md §5a). Static placeholder screen
- * — clause bodies are the export's [PRIVACY POLICY CONTENT HERE] until the
- * owner supplies legal copy (DESIGN.md §11); no backend, no forms, no data.
+ * button come from the root layout (DESIGN.md §5a). Phase 5.3b: clause bodies
+ * hold the owner's legal copy (see PrivacyContent); no backend, no forms,
+ * no data.
  *
  * The metadata title follows the owner's exact string for this screen; the
  * description is derived from the export's own clause headings (no invented

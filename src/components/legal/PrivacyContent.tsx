@@ -3,49 +3,107 @@ import { siteConfig } from "@/config/site";
 import { getSiteSettings } from "@/features/settings/queries";
 
 /**
- * Privacy Policy content — Stitch export (project 5487036220347946674,
+ * Privacy Policy content — Stitch export layout (project 5487036220347946674,
  * screen 68acc639f59a46cb9595e851592a8bbf): a page-header band ("Legal"
- * eyebrow, headline, last-updated line) followed by the export's two-column
- * editorial layout — a sticky left table of contents and six numbered clauses
+ * eyebrow, headline, last-updated line) followed by the two-column editorial
+ * layout — a sticky left table of contents, an intro and six numbered clauses
  * in the right column, each an h2 with hairline dividers, closing with the
- * export's warm-stone "Showroom Privacy Contact" box.
+ * warm-stone "Showroom Privacy Contact" box.
  *
- * Mirrors TermsContent.tsx (owner: "matching TermsContent.tsx pattern
- * exactly") with this export's own differences: an intro paragraph before
- * clause 1, a border-t on EVERY clause (the intro precedes clause 1), and no
- * active-TOC state — the export ships no scroll-spy script, so all links are
- * charcoal with a brand-red hover (no clause-1 highlight to mirror). Clause
- * bodies render the export's verbatim placeholder
- * [PRIVACY POLICY CONTENT HERE] (DESIGN.md §11); the export's date field uses
- * the owner's [EFFECTIVE DATE HERE] placeholder (task instruction 2026-12-15).
- * Taupe-on-stone labels in the contact box map to text-foreground (4.46:1
- * recorded WCAG AA precedent, docs/TASKS.md §7); body copy uses
- * text-foreground (5.18:1 taupe-on-ivory would pass but the export marks
- * intro/body in charcoal — export-literal).
+ * Phase 5.3b (owner writing task): the export's [PRIVACY POLICY CONTENT HERE]
+ * placeholders are replaced with real, protective copy for Foshan Furniture
+ * Industry Limited (Mombasa, Kenya), referencing the Kenya Data Protection
+ * Act, 2019 and the ODPC by name only. Every fact is verified against the
+ * codebase:
+ * - enquiry form fields (src/features/enquiries/schemas.ts +
+ *   src/components/contact/EnquiryForm.tsx): name, phone, optional email,
+ *   optional interest, optional product of interest, message, a required
+ *   consent checkbox and a hidden anti-spam field;
+ * - no customer accounts, cart, payments or card data (project scope,
+ *   README/AGENTS §3);
+ * - no third-party analytics, advertising or tracking cookies (repo grep: no
+ *   gtag/analytics/posthog/plausible/cookie-consent code);
+ * - processors: Supabase (database + staff auth, httpOnly session cookies for
+ *   staff only) and Brevo (transactional email) — src/lib/supabase-server.ts,
+ *   src/lib/brevo.ts, INTEGRATIONS.md;
+ * - WhatsApp contact links are user-initiated (WhatsAppButton/ContactInfo).
  *
- * Phase 3.4 (owner wiring): the contact box reads the public site_settings
- * row (async server component, same pattern as Footer) with
- * src/config/site.ts as the fallback — the export's [EMAIL HERE]/[PHONE HERE]/
- * [ADDRESS HERE] spans now render real settings values (the DESIGN.md §11
- * placeholders persist in the seed until the owner supplies business
- * details). Clause bodies and the date stay owner copy (DESIGN.md §11).
+ * ANTI-HALLUCINATION: no contact details invented — the contact box reads
+ * site_settings (getSiteSettings) with src/config/site.ts placeholders; no
+ * company registration number (left as [to be added by owner]); no statute
+ * section numbers. Effective date stays the owner's [EFFECTIVE DATE HERE]
+ * placeholder. Taupe-on-stone labels in the contact box map to text-foreground
+ * (4.46:1 recorded WCAG AA precedent, docs/TASKS.md §7); body copy uses
+ * text-foreground (export-literal).
  */
 
-const clauses = [
-  { id: "information-we-collect", title: "1. Information We Collect" },
-  { id: "how-we-use-enquiries", title: "2. How We Use Your Enquiries" },
-  { id: "whatsapp-messaging", title: "3. WhatsApp & Third-Party Messaging" },
-  { id: "data-retention-security", title: "4. Data Retention & Security" },
-  { id: "your-rights", title: "5. Your Rights" },
-  { id: "contact-us", title: "6. Contact Us" },
-] as const;
+type Clause = {
+  id: string;
+  title: string;
+  body: string[];
+};
+
+const intro = [
+  "This Privacy Policy explains how Foshan Furniture Industry Limited (“we”, “us”) of Mombasa, Kenya handles your personal information when you browse this website or contact us. We process personal data in accordance with the Kenya Data Protection Act, 2019 (company registration number: [to be added by owner]).",
+];
+
+const clauses: readonly Clause[] = [
+  {
+    id: "information-we-collect",
+    title: "1. Information We Collect",
+    body: [
+      "Enquiry form. When you send an enquiry we collect your name, phone number, email address (optional), the product or range you are interested in (optional), and the message you write to us. The form also asks for your agreement that we may contact you about the enquiry.",
+      "Staff accounts. The admin panel is for staff only. Staff sign in with an email address and password managed by Supabase Authentication; we do not offer public user accounts.",
+      "What we do not collect. This website has no customer accounts, no shopping cart and no payments, so we never collect card or bank details. We use no third-party analytics, advertising or tracking cookies.",
+    ],
+  },
+  {
+    id: "how-we-use-enquiries",
+    title: "2. How We Use Your Enquiries",
+    body: [
+      "We use the information you send only to respond to your enquiry — for example to answer questions, prepare a quotation or arrange a showroom visit — and to manage our catalogue and admin panel.",
+      "We do not sell or rent personal data and we do not use it for marketing lists. We may review enquiry volumes and messages in aggregate to improve our service, without building individual profiles.",
+    ],
+  },
+  {
+    id: "whatsapp-messaging",
+    title: "3. WhatsApp & Third-Party Messaging",
+    body: [
+      "If you choose to contact us through the WhatsApp buttons on this website, you leave our website and your message is handled by WhatsApp under its own privacy policy. We receive and keep the message you send us as we would any other enquiry.",
+      "A small number of service providers process data on our behalf in order to run this website: Supabase (database and staff authentication hosting) and Brevo (transactional email delivery, such as enquiry confirmations). No third-party analytics or advertising services are used.",
+    ],
+  },
+  {
+    id: "data-retention-security",
+    title: "4. Data Retention & Security",
+    body: [
+      "We keep enquiry records until your enquiry is resolved or closed, and we remove your personal details on request (see Your Rights). Staff login credentials are kept until the staff account is removed.",
+      "Access to enquiry and staff data is restricted to authorised staff. Our database enforces row-level access control on every table, staff sign-in is password-protected through Supabase Authentication, enquiry submissions are rate-limited against abuse, and data is transmitted over HTTPS.",
+    ],
+  },
+  {
+    id: "your-rights",
+    title: "5. Your Rights",
+    body: [
+      "Under the Kenya Data Protection Act, 2019 you have the right to access the personal data we hold about you, to have inaccurate data corrected, to have your data deleted, and to object to or restrict how we use it.",
+      "To exercise any of these rights, contact us using the details in the box below or through the enquiry form on our Contact page. If you are not satisfied with how we handle your data, you may lodge a complaint with the Office of the Data Protection Commissioner (ODPC).",
+    ],
+  },
+  {
+    id: "contact-us",
+    title: "6. Contact Us",
+    body: [
+      "Questions about this policy or about your personal data can be sent to our showroom team using the contact details below — [contact details supplied via admin Settings] — or through the enquiry form on our Contact page.",
+    ],
+  },
+];
 
 export async function PrivacyContent() {
   const settings = await getSiteSettings();
 
   return (
     <>
-      {/* Page header band — export: bg-ivory + bottom hairline (tokens only). */}
+      {/* Page-header band — export: bg-ivory + bottom hairline (tokens only). */}
       <section className="border-b border-border bg-background">
         <FadeRise>
           <div className="mx-auto max-w-content px-6 py-16 md:py-24">
@@ -90,11 +148,15 @@ export async function PrivacyContent() {
               </aside>
 
               {/* The privacy document body is the self-contained composition →
-                  <article>; clauses stay <section>s (TermsContent pattern). */}
-              <article className="space-y-12 lg:col-span-8 lg:col-start-5">
-                <p className="text-lg leading-relaxed text-foreground">
-                  [PRIVACY POLICY CONTENT HERE]
-                </p>
+                  <article>; clauses stay <section>s (TermsContent pattern).
+                  max-w-prose keeps the legal copy at a readable measure
+                  (Phase 5.3b style rule). */}
+              <article className="max-w-prose space-y-12 lg:col-span-8 lg:col-start-5">
+                <div className="space-y-4 text-lg leading-relaxed text-foreground">
+                  {intro.map((paragraph) => (
+                    <p key={paragraph}>{paragraph}</p>
+                  ))}
+                </div>
 
                 {clauses.map((clause) => (
                   <section
@@ -106,7 +168,9 @@ export async function PrivacyContent() {
                       {clause.title}
                     </h2>
                     <div className="space-y-4 text-base leading-relaxed text-foreground">
-                      <p>[PRIVACY POLICY CONTENT HERE]</p>
+                      {clause.body.map((paragraph) => (
+                        <p key={paragraph}>{paragraph}</p>
+                      ))}
                     </div>
 
                     {/* Export's warm-stone contact box (clause 6 only). */}
