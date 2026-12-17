@@ -2,7 +2,11 @@ import { unstable_cache } from "next/cache";
 import { z } from "zod";
 
 import { hasSupabase } from "@/lib/env";
-import { createSupabasePublicClient } from "@/lib/supabase-server";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase-server";
+import { requireStaff } from "@/server/auth";
 import { slugSchema } from "@/features/products/schemas";
 import type {
   Availability,
@@ -337,4 +341,101 @@ const cachedPublishedSlugs = unstable_cache(
 export async function listPublishedSlugs(): Promise<string[]> {
   if (!hasSupabase) return [];
   return cachedPublishedSlugs();
+}
+
+/**
+ * Staff-only admin reads (Phase 4.2).
+ *
+ * The anonymous client's RLS hides drafts; the session client under a staff
+ * session sees every live row (`products_staff_select` uses is_staff()), so
+ * these queries deliberately apply NO is_published filter — drafts included.
+ * Soft-deleted rows (deleteProduct sets deleted_at) stay out of the admin
+ * list: there is no trash view. Not cached — staff data must be fresh.
+ */
+export async function getAdminProducts(): Promise<Product[]> {
+  if (!hasSupabase) return [];
+
+  const staff = await requireStaff();
+  if (!staff.ok) return [];
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("*, categories!products_category_id_fkey(name)")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  const rows: ProductRowWithCategory[] = [];
+  for (const item of data) {
+    const parsed = rowShapeSchema.safeParse(item);
+    if (parsed.success) rows.push(parsed.data as ProductRowWithCategory);
+  }
+  if (rows.length === 0) return [];
+
+  const { data: imageRows } = await supabase
+    .from("product_images")
+    .select("product_id, url, sort_order")
+    .in(
+      "product_id",
+      rows.map((r) => r.id),
+    )
+    .order("sort_order", { ascending: true });
+
+  const imagesByProduct = new Map<string, string[]>();
+  for (const item of imageRows ?? []) {
+    const parsed = imageRowShapeSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const list = imagesByProduct.get(parsed.data.product_id) ?? [];
+    list.push(parsed.data.url);
+    imagesByProduct.set(parsed.data.product_id, list);
+  }
+
+  return rows.map((row) => toProduct(row, imagesByProduct.get(row.id) ?? []));
+}
+
+/**
+ * Staff-only single product (drafts included) for the admin edit form.
+ * Same rules as getAdminProducts: no is_published filter, soft-deleted rows
+ * excluded, staff session required.
+ */
+export async function getAdminProduct(
+  productId: string,
+): Promise<Product | null> {
+  if (!hasSupabase) return null;
+
+  const parsedId = z.uuid().safeParse(productId);
+  if (!parsedId.success) return null;
+
+  const staff = await requireStaff();
+  if (!staff.ok) return null;
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("*, categories!products_category_id_fkey(name)")
+    .eq("id", parsedId.data)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  const parsed = rowShapeSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const row = parsed.data as ProductRowWithCategory;
+
+  const { data: imageRows } = await supabase
+    .from("product_images")
+    .select("product_id, url, sort_order")
+    .eq("product_id", row.id)
+    .order("sort_order", { ascending: true });
+
+  const images: string[] = [];
+  for (const item of imageRows ?? []) {
+    const img = imageRowShapeSchema.safeParse(item);
+    if (img.success) images.push(img.data.url);
+  }
+
+  return toProduct(row, images);
 }
