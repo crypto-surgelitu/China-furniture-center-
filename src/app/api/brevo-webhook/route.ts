@@ -114,14 +114,12 @@ export async function POST(req: Request): Promise<NextResponse> {
   const isLocal = ip === "" && process.env.NODE_ENV !== "production";
   if (!isLocal) {
     if (ranges.length === 0 || !ipInRanges(ip, ranges)) {
-      console.log("[brevo-webhook] rejected by IP allowlist");
       return NextResponse.json({ ok: false }, { status: 401 });
     }
   }
 
   // 2. Constant-time bearer token check.
   if (!serverEnv.BREVO_WEBHOOK_SECRET) {
-    console.log("[brevo-webhook] no BREVO_WEBHOOK_SECRET configured");
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   const authorization = req.headers.get("authorization") ?? "";
@@ -147,8 +145,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const enquiryId = event["X-Mailin-custom"];
   if (!enquiryId || !z.string().uuid().safeParse(enquiryId).success) {
-    // Unknown mapping → log identifier-free and ack (owner directive).
-    console.log(`[brevo-webhook] event ${event.event} without valid enquiry id`);
+    // Unknown mapping → ack without side effects (owner directive).
     return NextResponse.json({ ok: true });
   }
 
@@ -188,7 +185,6 @@ export async function POST(req: Request): Promise<NextResponse> {
         if (settingsError) throw settingsError;
         const businessEmail = settings?.email?.trim().toLowerCase() ?? null;
         if (businessEmail !== recipient) {
-          console.log("[brevo-webhook] event recipient mismatch");
           return NextResponse.json({ ok: true });
         }
       }
@@ -221,7 +217,6 @@ export async function POST(req: Request): Promise<NextResponse> {
     ) {
       return NextResponse.json({ ok: true });
     }
-    console.log("[brevo-webhook] event processing failed");
     return NextResponse.json({ ok: false }, { status: 500 });
   }
 }

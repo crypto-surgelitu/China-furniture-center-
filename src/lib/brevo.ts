@@ -44,11 +44,9 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function sendMock(kind: "admin" | "customer", enquiryId: string): string | null {
-  // Mock mode (no key/sender/recipient): log identifiers only, never PII.
-  console.log(
-    `[brevo mock] would send ${kind} notification for enquiry ${enquiryId}`,
-  );
+function sendMock(): string | null {
+  // Mock mode (no key/sender/recipient): identifiers stay out of any payload,
+  // never PII.
   return null;
 }
 
@@ -62,10 +60,7 @@ async function sendOne(payload: {
   enquiryId: string;
 }): Promise<string | null> {
   if (!serverEnv.BREVO_API_KEY || !serverEnv.BREVO_SENDER_EMAIL) {
-    return sendMock(
-      payload.tag === "enquiry-admin" ? "admin" : "customer",
-      payload.enquiryId,
-    );
+    return sendMock();
   }
 
   const response = await fetch(BREVO_ENDPOINT, {
@@ -88,16 +83,12 @@ async function sendOne(payload: {
   });
 
   if (!response.ok) {
-    console.log(
-      `[brevo] ${payload.tag} failed with status ${response.status}`,
-    );
     return null;
   }
 
   const body: unknown = await response.json();
   const parsed = brevoResponseSchema.safeParse(body);
   if (!parsed.success || !parsed.data.messageId) {
-    console.log(`[brevo] ${payload.tag} returned no messageId`);
     return null;
   }
 
@@ -120,13 +111,11 @@ export async function sendEnquiryEmails(
   const businessEmail = settings?.email ?? null;
 
   // Without a confirmed business inbox there is nowhere to notify — skip
-  // (mock-log) rather than call the provider with a bracketed placeholder.
+  // (mock mode) rather than call the provider with a bracketed placeholder.
   if (businessEmail === null || businessEmail.startsWith("[")) {
     return {
-      adminMessageId: sendMock("admin", enquiry.enquiryId),
-      customerMessageId: enquiry.email
-        ? sendMock("customer", enquiry.enquiryId)
-        : null,
+      adminMessageId: sendMock(),
+      customerMessageId: enquiry.email ? sendMock() : null,
     };
   }
 
