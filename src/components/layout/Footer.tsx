@@ -20,8 +20,9 @@ import { getSiteSettings } from "@/features/settings/queries";
  *   never covers the social icons (DESIGN.md §5).
  * - The logo keeps `w-auto object-contain` (brand law), not the export's
  *   rounded-square crop.
- * - The mobile stack is more generous than the export (gap-12 vs 32px) per the
- *   owner's Phase 5.2 directive.
+ * - The mobile stack keeps the Phase 8.1 compact rhythm (gap-8; the earlier
+ *   Phase 5.2 gap-12 directive is superseded by the owner's compact-footer
+ *   pass).
  *
  * Phase 3.2 (owner wiring): the Contact column reads the public site_settings
  * row server-side (this is a server component); src/config/site.ts stays the
@@ -47,7 +48,7 @@ export async function Footer() {
   const settings = await getSiteSettings();
   return (
     <footer className="w-full border-t border-border bg-secondary text-foreground">
-      <div className="mx-auto grid max-w-content grid-cols-1 gap-12 px-6 py-12 md:grid-cols-4 md:gap-8">
+      <div className="mx-auto grid max-w-content grid-cols-1 gap-8 px-6 py-8 md:grid-cols-4">
         <div className="space-y-4">
           <Link href="/" className="inline-block">
             <Image
@@ -103,10 +104,11 @@ export async function Footer() {
 
       {/* Legal row: hairline top rule (export) + 96px bottom clearance so the
           floating WhatsApp button never covers the social icons (DESIGN.md §5).
-          Phase 5.3a: pt-8 under the rule and gap-x-8 between the legal items. */}
-      <div className="mx-auto max-w-content border-t border-border px-6 pt-8 pb-24">
+          Phase 8.1 (compact footer): pt-6 under the rule and gap-x-6 between
+          the legal items; the pb-24 float clearance is deliberately untouched. */}
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-24">
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 font-body text-body-sm sm:justify-start">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-body text-body-sm sm:justify-start">
             {/* Full-width on mobile so Privacy + Terms pair on one line. */}
             <p className="w-full text-center sm:w-auto sm:text-left">
               © {siteConfig.name}
