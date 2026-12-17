@@ -20,9 +20,9 @@ import { getSiteSettings } from "@/features/settings/queries";
  *   never covers the social icons (DESIGN.md §5).
  * - The logo keeps `w-auto object-contain` (brand law), not the export's
  *   rounded-square crop.
- * - The mobile stack keeps the Phase 8.1 compact rhythm (gap-8; the earlier
- *   Phase 5.2 gap-12 directive is superseded by the owner's compact-footer
- *   pass).
+ * - The mobile stack keeps the Phase 9.4 compact rhythm (gap-6; the earlier
+ *   Phase 5.2 gap-12 and Phase 8.1 gap-8 directives are superseded by the
+ *   owner's spacing pass).
  *
  * Phase 3.2 (owner wiring): the Contact column reads the public site_settings
  * row server-side (this is a server component); src/config/site.ts stays the
@@ -48,7 +48,10 @@ export async function Footer() {
   const settings = await getSiteSettings();
   return (
     <footer className="w-full border-t border-border bg-secondary text-foreground">
-      <div className="mx-auto grid max-w-content grid-cols-1 gap-8 px-6 py-8 md:grid-cols-4">
+      {/* Phase 9.4 (owner: "weird spaces"): column/stack gap 32→24px
+          (gap-6), section padding tightened to pt-8/pb-6 so the legal row
+          sits closer to the columns above it. */}
+      <div className="mx-auto grid max-w-content grid-cols-1 gap-6 px-6 pt-8 pb-6 md:grid-cols-4">
         <div className="space-y-4">
           <Link href="/" className="inline-block">
             <Image
@@ -93,7 +96,10 @@ export async function Footer() {
 
         <div className="space-y-4">
           <h2 className={columnHeading}>Contact</h2>
-          <address className="space-y-2 font-body text-body-sm not-italic">
+          {/* break-words: the real email is an unbreakable token that
+              overflowed the 4-col grid at the md breakpoint (Phase 9.4 —
+              5px page scroll at 768px). */}
+          <address className="space-y-2 font-body text-body-sm break-words not-italic">
             <p>{settings?.address || siteConfig.contact.address}</p>
             <p>{settings?.phone || siteConfig.contact.phone}</p>
             <p>{settings?.email || siteConfig.contact.email}</p>
@@ -104,9 +110,10 @@ export async function Footer() {
 
       {/* Legal row: hairline top rule (export) + 96px bottom clearance so the
           floating WhatsApp button never covers the social icons (DESIGN.md §5).
-          Phase 8.1 (compact footer): pt-6 under the rule and gap-x-6 between
-          the legal items; the pb-24 float clearance is deliberately untouched. */}
-      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-24">
+          Phase 9.4 (owner spacing pass): pt-4 under the rule (was pt-6) and
+          gap-x-6 between the legal items; the pb-24 float clearance is
+          deliberately untouched. */}
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-4 pb-24">
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-body text-body-sm sm:justify-start">
             {/* Full-width on mobile so Privacy + Terms pair on one line. */}
