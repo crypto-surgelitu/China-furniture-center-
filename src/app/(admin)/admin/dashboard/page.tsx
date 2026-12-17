@@ -13,6 +13,7 @@ import { StatCard } from "@/components/admin/stat-card";
 import { buttonVariants } from "@/components/ui/button";
 import { listAdminEnquiries } from "@/features/enquiries/queries";
 import {
+  getAdminProducts,
   getProductNames,
   getProducts,
   listPublishedSlugs,
@@ -24,10 +25,10 @@ import { requireStaff } from "@/server/auth";
  * real gate — non-staff visitors are redirected to /admin/login even if
  * middleware were bypassed (the proxy is the outer gate). Data comes only
  * from the feature contracts: getProducts/getProductNames/listPublishedSlugs
- * (catalogue reads) and listAdminEnquiries (staff read, runs its own
- * requireStaff too). The [00] stat tiles are the export's design
- * placeholder: no contract exposes total/draft counts yet (docs/TASKS.md §7
- * NEEDS-BACKEND). "+ Add product" links to /admin/products/new (Phase 3.7).
+ * (catalogue reads), getAdminProducts (staff read: all non-deleted products,
+ * drafts included — Total products and Drafts counts) and listAdminEnquiries
+ * (staff read: New enquiries count, runs its own requireStaff too).
+ * "+ Add product" links to /admin/products/new (Phase 3.7).
  *
  * All reads and the greeting date live in DashboardData, behind Suspense
  * after await connection(): the route became partially prerenderable once
@@ -83,18 +84,27 @@ async function DashboardData() {
   const staff = await requireStaff();
   if (!staff.ok) redirect("/admin/login");
 
-  const [products, enquiries, newEnquiries, publishedSlugs, productNames] =
-    await Promise.all([
-      getProducts({ limit: 4 }),
-      listAdminEnquiries({ limit: 5 }),
-      listAdminEnquiries({ status: "new", limit: 50 }),
-      listPublishedSlugs(),
-      getProductNames(),
-    ]);
+  const [
+    products,
+    adminProducts,
+    enquiries,
+    newEnquiries,
+    publishedSlugs,
+    productNames,
+  ] = await Promise.all([
+    getProducts({ limit: 4 }),
+    getAdminProducts(),
+    listAdminEnquiries({ limit: 5 }),
+    listAdminEnquiries({ status: "new", limit: 50 }),
+    listPublishedSlugs(),
+    getProductNames(),
+  ]);
 
   const productNameById = Object.fromEntries(
     productNames.map((p) => [p.id, p.name]),
   );
+  const totalProducts = adminProducts.length;
+  const draftCount = adminProducts.filter((p) => p.status === "draft").length;
 
   return (
     <>
@@ -122,9 +132,9 @@ async function DashboardData() {
         aria-label="Site stats"
         className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4"
       >
-        <StatCard label="Total products" value="[00]" />
+        <StatCard label="Total products" value={String(totalProducts)} />
         <StatCard label="Published" value={String(publishedSlugs.length)} />
-        <StatCard label="Drafts" value="[00]" />
+        <StatCard label="Drafts" value={String(draftCount)} />
         <StatCard label="New enquiries" value={String(newEnquiries.length)} accent />
       </section>
 

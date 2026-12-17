@@ -2,9 +2,8 @@ import { AdminCard } from "./admin-card";
 
 /**
  * Dashboard metric card (Phase 3.6, Stitch export "Summary Metric Cards").
- * `value` is a live number or the export's [00] design placeholder while the
- * admin counts contract is missing (docs/TASKS.md §7 NEEDS-BACKEND: no query
- * exposes total/draft counts — anonymous RLS hides drafts).
+ * `value` is a live count or formatted stat from the dashboard's server
+ * queries (Admin Dashboard, Phase 8.2).
  */
 export function StatCard({
   label,

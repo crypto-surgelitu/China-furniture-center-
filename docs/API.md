@@ -30,6 +30,11 @@ internal error text and stack traces never reach the UI.
   `requireStaffSession()` (the active-row lookup behind `requireStaff()`).
   Every admin page and server action checks auth itself; `src/proxy.ts` is a
   convenience gate for signed-out `/admin/*` requests, never the only check.
+  `StaffUser` is `{ id, email, role, displayName, initials }`. `displayName`
+  resolves from the Supabase Auth `user_metadata` name (`full_name`, `name`,
+  `display_name`), then the email local-part, then the email — `admin_users`
+  has no name column (schema + live verified 2026-12-17); `initials` derive
+  from `displayName`.
 - **Session client:** `createSupabaseServerClient()` from
   `@/lib/supabase-server` (async; every call is awaited). Staff writes go
   through the session client so RLS policies and audit triggers stay in force.
@@ -238,7 +243,7 @@ Public catalogue reads use the publishable client and are cached with
 | Module | Exports | Notes |
 |---|---|---|
 | `src/features/categories/queries.ts` | `getCategories()` → `Category[]`; `listCategoriesWithChildren()` → `CategoryTree[]` | Order by `sort_order`; cache tag `categories`; two levels max (top-level + children). |
-| `src/features/products/queries.ts` | `getProducts(options?: { categorySlug?: string; featured?: boolean; limit?: number })` → `Product[]`; `getProductBySlug(slug)` → `Product | null`; `getFeaturedProducts(limit = 6)`; `listRelatedProducts(categoryId, excludeId, limit = 4)`; `getProductNames()`; `listPublishedSlugs()` | Limit 1–50 (default 50) for `getProducts`; related limit 1–12; cache tags `products` and `categories`. `getProductNames()` feeds the Contact form dropdown; `listPublishedSlugs()` feeds `generateStaticParams`. |
+| `src/features/products/queries.ts` | `getProducts(options?: { categorySlug?: string; featured?: boolean; limit?: number })` → `Product[]`; `getProductBySlug(slug)` → `Product | null`; `getFeaturedProducts(limit = 6)`; `listRelatedProducts(categoryId, excludeId, limit = 4)`; `getProductNames()`; `listPublishedSlugs()`; `getAdminProducts()` → `Product[]`; `getAdminProduct(productId)` → `Product | null` | Limit 1–50 (default 50) for `getProducts`; related limit 1–12; cache tags `products` and `categories`. `getProductNames()` feeds the Contact form dropdown; `listPublishedSlugs()` feeds `generateStaticParams`. `getAdminProducts()` / `getAdminProduct()` are staff-only (re-check `requireStaff()`, session client + RLS): drafts included, soft-deleted rows excluded, uncached. The admin dashboard Total products and Drafts counts derive from `getAdminProducts()` (Published stays `listPublishedSlugs().length`). |
 | `src/features/enquiries/queries.ts` | `listAdminEnquiries(options: { status?: EnquiryStatus; limit?: number })` → `AdminEnquiry[]` | Staff-only: re-checks `requireStaff()` itself, reads under the session client (RLS backstop), newest first, Zod-validates every row, returns `[]` on refusal/failure. |
 | `src/features/settings/queries.ts` | `getSiteSettings()` → `SiteSettings | null` | Public read of `site_settings` row `id = 1`; cache tag `settings`; returns `null` when unconfigured/unreadable so the UI falls back to `src/config/site.ts`. |
 

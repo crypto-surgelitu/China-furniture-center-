@@ -251,7 +251,6 @@ Maps Supabase Auth users to staff records. Credentials and sessions live in `aut
 |---|---|---|
 | `id` | `uuid` | primary key, references `auth.users(id) on delete cascade` |
 | `email` | `text` | not null, unique, lower-case |
-| `full_name` | `text` | not null, 1–120 chars |
 | `role` | `text` | not null, default `'admin'`, check in (`owner`, `admin`) |
 | `is_active` | `boolean` | not null, default `true` |
 | `created_at` | `timestamptz` | not null, default `now()` |
@@ -261,6 +260,7 @@ Indexes: unique `admin_users_email_key (email)`, `admin_users_role_idx (role)`.
 
 Rules:
 
+- No name column exists in this table (migration `1796996240_phase1_core_schema` and live schema verified 2026-12-17). The admin UI display name resolves from Supabase Auth `user_metadata` name (`full_name`, `name`, `display_name`), then the email local-part, then the email — see `src/server/auth.ts` `StaffUser`.
 - Public sign-up is disabled in Supabase Auth. Staff accounts are created by the owner.
 - `owner` can manage staff and settings; `admin` can manage catalogue and enquiries. The brief does not require a finer role matrix; adding one requires a decision record.
 - Deactivating (`is_active = false`) blocks access immediately; the row and audit history stay.
