@@ -5,17 +5,28 @@ import { siteConfig } from "@/config/site";
 import { getSiteSettings } from "@/features/settings/queries";
 
 /**
- * Shared public footer — DESIGN.md §5 and §5a. Four-column structure, link
- * placement and hover states match the approved Stitch Home export (screen
- * 0ee4ba0ff813468aa291b1e3d02ebdaa). Taupe on stone fails WCAG AA (4.46:1),
- * so text uses text-foreground pending the token decision in docs/TASKS.md §7.
- * The legal row keeps 80px bottom padding so the floating WhatsApp button
- * never covers the social links (DESIGN.md §5).
+ * Shared public footer — rebuilt to the Stitch Home export footer (project
+ * 5487036220347946674, screen 0ee4ba0ff813468aa291b1e3d02ebdaa): warm stone
+ * band, top hairline, 4-column grid (brand mark + short profile | Categories |
+ * Company | Contact) with label-sm uppercase headings and body-sm links that
+ * shift to brand red, then a hairline legal row (© + Privacy + Terms, social
+ * icons right).
+ *
+ * Deviations from the export, all standing laws:
+ * - Taupe body copy on warm stone is 4.46:1 (below WCAG AA) — text uses
+ *   text-foreground on stone (docs/TASKS.md §7 token decision).
+ * - Links keep the 44px minimum tap height (export rows are 32px).
+ * - The legal row keeps 96px bottom padding so the floating WhatsApp button
+ *   never covers the social icons (DESIGN.md §5).
+ * - The logo keeps `w-auto object-contain` (brand law), not the export's
+ *   rounded-square crop.
+ * - The mobile stack is more generous than the export (gap-12 vs 32px) per the
+ *   owner's Phase 5.2 directive.
  *
  * Phase 3.2 (owner wiring): the Contact column reads the public site_settings
  * row server-side (this is a server component); src/config/site.ts stays the
  * client fallback. Values are still the DESIGN.md §11 placeholders until the
- * owner supplies real business details (Phase 3.3).
+ * owner supplies real business details.
  */
 
 // "All Furniture" comes from the Stitch export; its route is screen 2 in docs/TASKS.md §2.
@@ -27,16 +38,17 @@ const companyLinks = siteConfig.navLinks.filter(
   (link) => !link.href.startsWith("/collections"),
 );
 
-const columnHeading = "text-xs font-medium uppercase tracking-label text-foreground";
+const columnHeading =
+  "font-body text-label-sm uppercase tracking-label text-foreground";
+const columnLink =
+  "inline-flex min-h-11 items-center font-body text-body-sm text-foreground transition-colors duration-300 hover:text-brand-red";
 
 export async function Footer() {
   const settings = await getSiteSettings();
   return (
     <footer className="w-full border-t border-border bg-secondary text-foreground">
-      {/* Phase 5.1: four columns aligned on one top edge, generous rhythm on
-          every breakpoint (mobile stacks with a 48px gap). */}
-      <div className="mx-auto grid max-w-content grid-cols-1 items-start gap-12 px-6 py-16 md:grid-cols-4 md:gap-10 md:py-20 lg:gap-14">
-        <div className="flex flex-col gap-6 md:max-w-xs">
+      <div className="mx-auto grid max-w-content grid-cols-1 gap-12 px-6 py-12 md:grid-cols-4 md:gap-8">
+        <div className="space-y-4">
           <Link href="/" className="inline-block">
             <Image
               src="/brand/foshan_logo_mark_transparent.png"
@@ -46,18 +58,17 @@ export async function Footer() {
               className="h-12 w-auto object-contain"
             />
           </Link>
-          <p className="text-sm leading-7">{siteConfig.companyProfile}</p>
+          <p className="font-body text-body-sm leading-7">
+            {siteConfig.footerProfile}
+          </p>
         </div>
 
-        <div className="flex flex-col gap-5">
+        <div className="space-y-3">
           <h2 className={columnHeading}>Categories</h2>
-          <ul className="flex flex-col gap-3 text-sm">
+          <ul className="space-y-2">
             {categoryLinks.map((link) => (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red"
-                >
+                <Link href={link.href} className={columnLink}>
                   {link.label}
                 </Link>
               </li>
@@ -65,15 +76,12 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="flex flex-col gap-5">
+        <div className="space-y-3">
           <h2 className={columnHeading}>Company</h2>
-          <ul className="flex flex-col gap-3 text-sm">
+          <ul className="space-y-2">
             {companyLinks.map((link) => (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red"
-                >
+                <Link href={link.href} className={columnLink}>
                   {link.label}
                 </Link>
               </li>
@@ -81,9 +89,9 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="flex flex-col gap-5">
+        <div className="space-y-3">
           <h2 className={columnHeading}>Contact</h2>
-          <address className="flex flex-col gap-3 text-sm not-italic">
+          <address className="space-y-2 font-body text-body-sm not-italic">
             <p>{settings?.address || siteConfig.contact.address}</p>
             <p>{settings?.phone || siteConfig.contact.phone}</p>
             <p>{settings?.email || siteConfig.contact.email}</p>
@@ -92,32 +100,30 @@ export async function Footer() {
         </div>
       </div>
 
-      {/* Phase 5.1: pb-24 keeps this row clear of the floating WhatsApp button
-          (56px + margin, bottom-right) at every width, and the row itself is
-          laid out for luxury alignment — legal left, social right. */}
-      <div className="mx-auto max-w-content border-t border-border px-6 pt-8 pb-24">
-        <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm sm:justify-start">
-            <p>&copy; {siteConfig.name}</p>
-            {/* 44px hit area + full-opacity focus ring (established pattern);
-                replaces the dead #privacy anchor — resolves the recorded
-                auditor HIGH-4 (Terms QA) once /privacy ships. */}
+      {/* Legal row: hairline top rule (export) + 96px bottom clearance so the
+          floating WhatsApp button never covers the social icons (DESIGN.md §5). */}
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-24">
+        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-body text-body-sm sm:justify-start">
+            {/* Full-width on mobile so Privacy + Terms pair on one line. */}
+            <p className="w-full text-center sm:w-auto sm:text-left">
+              © {siteConfig.name}
+            </p>
+            {/* 44px hit areas + full-opacity focus rings (established pattern). */}
             <Link
               href="/privacy"
               className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             >
-              Privacy Policy
+              Privacy
             </Link>
-            {/* 44px hit area + full-opacity focus ring (established pattern);
-                replaces the dead #terms anchor — TASKS §7 legal-row record. */}
             <Link
               href="/terms"
               className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             >
-              Terms and Conditions
+              Terms
             </Link>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-5">
             <a
               href={siteConfig.socials.instagram}
               target="_blank"
@@ -158,6 +164,28 @@ export async function Footer() {
                 className="size-5"
               >
                 <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+              </svg>
+            </a>
+            <a
+              href={siteConfig.socials.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="LinkedIn"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-5"
+              >
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                <rect width="4" height="12" x="2" y="9" />
+                <circle cx="4" cy="4" r="2" />
               </svg>
             </a>
           </div>

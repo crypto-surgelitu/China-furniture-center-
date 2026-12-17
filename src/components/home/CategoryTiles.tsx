@@ -1,19 +1,24 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { FadeRise } from "@/components/home/fade-rise";
 import { siteConfig } from "@/config/site";
 
 /**
- * Home category tiles — DESIGN.md §8: three category tiles (Home Furniture,
- * Office Furniture, Outdoor & More). Labels come from siteConfig.navLinks so
- * the tiles can never drift from the navigation; only the image paths are
- * local. Tile images keep their natural 900×491 ratio (no crop). The small
- * uppercase label pattern is DESIGN.md §4.
+ * Home category tiles — rebuilt to the Stitch Home export (screen
+ * 0ee4ba0ff813468aa291b1e3d02ebdaa): three bordered tiles on the ivory page,
+ * each a 4:5 image (hover zoom 1.05 / 500ms) over a hairline-divided body row
+ * with a title-lg serif label and an arrow that shifts to brand red on hover.
+ * Labels come from siteConfig.navLinks so the tiles can never drift from the
+ * navigation (Navbar.tsx derivation pattern).
+ *
+ * Deviation: the export tiles fill with stock photography; ours keep the
+ * approved local tile images (next/image, correct `sizes`).
  */
 
 // Pairing of image to route; the label is looked up from siteConfig below so a
-// navLinks edit renames the tile too (same derivation pattern as Navbar.tsx).
+// navLinks edit renames the tile too.
 const tiles = [
   { href: "/collections/home", image: "/images/tile-home.webp" },
   { href: "/collections/office", image: "/images/tile-office.webp" },
@@ -23,36 +28,45 @@ const tiles = [
 export function CategoryTiles() {
   return (
     <section className="bg-background">
-      <div className="mx-auto max-w-content px-6 py-16 md:py-24 lg:py-32">
-        <FadeRise>
-          <ul className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-3">
-            {tiles.map((tile) => {
-              const label = siteConfig.navLinks.find(
-                (link) => link.href === tile.href,
-              )?.label;
+      <div className="mx-auto max-w-content px-6 py-16 md:py-24">
+        <ul className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {tiles.map((tile, index) => {
+            const label = siteConfig.navLinks.find(
+              (link) => link.href === tile.href,
+            )?.label;
 
-              return (
-                <li key={tile.href}>
-                  <Link href={tile.href} className="group block">
-                    <div className="overflow-hidden">
+            return (
+              <li key={tile.href}>
+                <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
+                  <Link
+                    href={tile.href}
+                    className="group block overflow-hidden border border-border bg-background"
+                  >
+                    <div className="relative aspect-[4/5] overflow-hidden bg-secondary">
                       <Image
                         src={tile.image}
                         alt=""
-                        width={900}
-                        height={491}
-                        sizes="(min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
-                        className="h-auto w-full motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
+                        fill
+                        sizes="(min-width: 768px) 33vw, 100vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>
-                    <p className="mt-4 text-xs font-medium uppercase tracking-label text-foreground transition-colors duration-200 group-hover:text-primary">
-                      {label}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 border-t border-border p-6">
+                      <h2 className="font-heading text-title-lg text-foreground transition-colors duration-300 group-hover:text-brand-red">
+                        {label}
+                      </h2>
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="size-5 shrink-0 text-taupe transition-colors duration-300 group-hover:text-brand-red"
+                        strokeWidth={1.5}
+                      />
+                    </div>
                   </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </FadeRise>
+                </FadeRise>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );

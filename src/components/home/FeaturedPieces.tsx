@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+
 import { FadeRise } from "@/components/home/fade-rise";
 import { ProductCard } from "@/components/shared/ProductCard";
 import { getFeaturedProducts } from "@/features/products/queries";
@@ -5,20 +8,20 @@ import { hasSupabase } from "@/lib/env";
 import { normalizePublicImagePath } from "@/lib/utils";
 
 /**
- * Home featured pieces — DESIGN.md §8 ("featured pieces", max 6–8) and §5
- * (product card: 4:5 image with a thin hairline, small uppercase category
- * label, serif name, price, "Read more" outline button). The card is an ivory
- * panel with a hairline border (owner card spec) so the taupe category label
- * meets WCAG AA (5.18:1 on ivory).
+ * Home featured pieces — rebuilt to the Stitch Home export (screen
+ * 0ee4ba0ff813468aa291b1e3d02ebdaa): an ivory band whose header row pairs a
+ * label-sm eyebrow + headline-lg "Featured Pieces" with a "Request full
+ * catalogue" label-md link, closed by a hairline rule, then the 3-column card
+ * grid (gap-6). The export band is ivory (the stone band below belongs to the
+ * brand statement), so this section no longer paints the stone background.
  *
- * Phase 3.2 (owner wiring): the section reads the published FEATURED
- * catalogue pieces (getFeaturedProducts — DESIGN.md §8 "featured pieces",
- * max 6–8; the earlier owner note said getProducts().slice(0,6), superseded
- * by the audit fix-threshold + DESIGN.md §8 semantics — recorded in
- * docs/TASKS.md §7) and renders real names/prices/categories with "Read
- * more" links. When the catalogue is unavailable (no Supabase env, empty
- * table), it falls back to the previous static placeholder pieces so the
- * screen never breaks.
+ * Phase 3.2 (owner wiring): the section reads the published FEATURED catalogue
+ * pieces (getFeaturedProducts — DESIGN.md §8, max 6–8) and renders real
+ * names/prices/categories with "Read more" links. When the catalogue is
+ * unavailable (no Supabase env, empty table), it falls back to the previous
+ * static placeholder pieces so the screen never breaks.
+ *
+ * Motion (Phase 5.1 kept): header reveals first, cards stagger 80ms per beat.
  */
 
 type FeaturedPiece = {
@@ -60,16 +63,28 @@ export async function FeaturedPieces() {
   const hasCatalogue = hasSupabase && products.length > 0;
 
   return (
-    <section className="bg-secondary">
-      <div className="mx-auto max-w-content px-6 py-16 md:py-24 lg:py-32">
+    <section aria-label="Featured pieces" className="bg-background">
+      <div className="mx-auto max-w-content px-6 pb-20 md:pb-28">
         <FadeRise>
-          <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-            Featured pieces
-          </h2>
+          <div className="mb-10 flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="mb-2 font-body text-label-sm uppercase tracking-label text-taupe">
+                Curated Selection
+              </p>
+              <h2 className="font-heading text-headline-lg-mobile text-foreground md:text-headline-lg">
+                Featured Pieces
+              </h2>
+            </div>
+            <Link
+              href="#contact"
+              className="inline-flex min-h-11 items-center gap-1 font-body text-label-md tracking-label text-foreground transition-colors duration-300 hover:text-brand-red"
+            >
+              <span>Request full catalogue</span>
+              <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.5} />
+            </Link>
+          </div>
         </FadeRise>
-        {/* Phase 5.1: each card reveals on its own beat (80ms stagger, capped)
-            — DESIGN.md §6 fade-and-rise. h-full keeps the row heights even. */}
-        <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {hasCatalogue
             ? products.map((product, index) => {
                 const image = normalizePublicImagePath(
@@ -96,11 +111,11 @@ export async function FeaturedPieces() {
               })
             : hasSupabase
               ? (
-                  <li className="col-span-full border border-border bg-background p-8 text-center sm:col-span-2 lg:col-span-3">
-                    <p className="font-heading text-2xl text-foreground">
+                  <li className="col-span-full border border-border bg-background p-8 text-center md:col-span-2 lg:col-span-3">
+                    <p className="font-heading text-headline-sm text-foreground">
                       Featured pieces coming soon
                     </p>
-                    <p className="mt-2 text-sm text-muted-foreground">
+                    <p className="mt-2 font-body text-body-md text-taupe">
                       Explore the full collection in the meantime.
                     </p>
                   </li>

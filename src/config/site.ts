@@ -17,6 +17,10 @@ export const siteConfig = {
   ],
   companyProfile:
     "Founded in 2012 in Mombasa, Kenya, Foshan Furniture Industry Limited is an integrated furniture company specializing in design, manufacturing, and sales. The company offers end-to-end solutions from product development to finished delivery. Serving the Kenyan market and drawing on the furniture industry resources of Foshan, it continuously strengthens its design and manufacturing capabilities and is committed to delivering consistent quality and professional service to its customers.",
+  // Short brand line for the footer — the approved Stitch Home export's own
+  // footer copy (a trimmed variant of the DESIGN.md §1a profile).
+  footerProfile:
+    "Founded in 2012 in Mombasa, Kenya, Foshan Furniture Industry Limited specializes in furniture design, manufacturing, and sales.",
   contact: {
     address: "[ADDRESS HERE]",
     phone: "[PHONE HERE]",
@@ -33,5 +37,6 @@ export const siteConfig = {
   socials: {
     facebook: "[FACEBOOK URL HERE]",
     instagram: "[INSTAGRAM URL HERE]",
+    linkedin: "[LINKEDIN URL HERE]",
   },
 } as const;

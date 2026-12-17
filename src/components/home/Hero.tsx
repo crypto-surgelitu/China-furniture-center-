@@ -1,40 +1,60 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { FadeRise } from "@/components/home/fade-rise";
 
 /**
- * Home hero — DESIGN.md §8: full-bleed editorial hero with one headline and
- * one "Explore the collection" link. The photo is bright and low-contrast, so
- * the headline uses charcoal (text-foreground) over the light lower-left area;
- * the logo never sits on photography (DESIGN.md §2 — it lives in the header).
- * Headline text is the DESIGN.md §11 placeholder until the owner supplies copy.
+ * Home hero — rebuilt to the Stitch Home export (project 5487036220347946674,
+ * screen 0ee4ba0ff813468aa291b1e3d02ebdaa): full-bleed image band (min-h
+ * 560/680), content bottom-left in a max-w-2xl column, display-lg headline
+ * (Cormorant 56/32px, light, slight negative tracking), body-lg subtitle and a
+ * underlined label-lg CTA with an arrow. Export copy is used where the export
+ * provides it (headline, subtitle, CTA); the logo never sits on photography
+ * (DESIGN.md §2 — it lives in the header).
+ *
+ * Deviations from the export, both deliberate:
+ * - The export's `bg-gradient-to-t from-charcoal/70` scrim is a gradient, which
+ *   the design law bans. A flat charcoal/70 wash gives the same darkness where
+ *   the text sits (worst-case contrast on the brightest photo area ≈ 6.4:1,
+ *   WCAG AA) without a gradient.
+ * - `text-on-primary` maps to the ivory `background` token here (warm white on
+ *   the wash); the CTA hover shifts to the `stone` token because the export's
+ *   `primary-fixed` hover colour is not part of this design system.
+ * Motion: Phase 5.1 fade-and-rise beats (headline → subtitle → CTA).
  */
 export function Hero() {
   return (
-    <section className="relative aspect-square w-full overflow-hidden sm:aspect-video">
+    <section className="relative flex min-h-140 w-full items-end overflow-hidden border-b border-border md:min-h-170">
       <Image
         src="/images/hero-living.webp"
         alt="Living room with a cream sofa, wooden coffee table and floor-to-ceiling windows"
         fill
         priority
         sizes="100vw"
-        className="object-cover"
+        className="absolute inset-0 h-full w-full object-cover"
       />
-      <div className="absolute inset-0">
-        <div className="mx-auto flex h-full max-w-content flex-col justify-end px-6 pb-12 md:pb-16">
-          {/* Phase 5.1: headline first, CTA 150ms behind — one calm beat. */}
+      {/* Flat legibility wash (see doc comment) — token colour only. */}
+      <div aria-hidden="true" className="absolute inset-0 bg-charcoal/70" />
+      <div className="relative z-10 w-full max-w-content px-6 py-16 md:py-24">
+        <div className="max-w-2xl">
           <FadeRise>
-            <h1 className="max-w-3xl font-heading text-6xl tracking-tight text-foreground md:text-8xl">
-              [HEADLINE HERE]
+            <h1 className="mb-4 font-heading text-display-lg-mobile text-background md:text-display-lg">
+              Furniture for home, office and outdoor
             </h1>
           </FadeRise>
           <FadeRise delay={0.15}>
+            <p className="mb-8 max-w-xl font-body text-body-lg text-background/90">
+              Design, manufacturing and delivery from our base in Mombasa.
+            </p>
+          </FadeRise>
+          <FadeRise delay={0.3}>
             <Link
               href="/collections"
-              className="mt-6 inline-flex min-h-11 items-center border-b border-foreground pb-1 text-base font-medium text-foreground transition-colors duration-300 hover:border-primary hover:text-primary"
+              className="inline-flex min-h-11 items-center gap-2 border-b border-background pb-1 font-body text-label-lg text-background transition-colors duration-300 hover:border-stone hover:text-stone"
             >
-              Explore the collection
+              <span>Explore the collection</span>
+              <ArrowRight aria-hidden="true" className="size-5" strokeWidth={1.5} />
             </Link>
           </FadeRise>
         </div>
