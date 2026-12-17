@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { env } from '@/lib/env';
 import { checkRateLimit, recordRateLimitHit } from '@/lib/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
+import { requireStaff } from '@/server/auth';
 
 // Phase 3.13b: staff authentication actions.
 //
@@ -256,6 +257,58 @@ export async function updatePassword(
     success: true,
     message: 'Password updated. You can now sign in with your new password.',
   };
+}
+
+/**
+ * Staff password change (Phase 4.3): verifies the current password by
+ * re-authenticating with signInWithPassword — which also issues a fresh
+ * session, so the following updateUser({ password }) passes even if the
+ * project enables Secure Password Change (the session counts as recently
+ * signed in) — then applies the new password.
+ */
+export async function updateStaffPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<UpdatePasswordResult> {
+  const parsed = z
+    .object({
+      currentPassword: z.string().min(1).max(200),
+      newPassword: newPasswordSchema,
+    })
+    .safeParse({ currentPassword, newPassword });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: 'Enter a valid current and new password.',
+    };
+  }
+
+  const staff = await requireStaff();
+  if (!staff.ok) {
+    return { success: false, error: 'Sign in to continue.' };
+  }
+
+  const supabase = await createSupabaseServerClient();
+
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email: staff.data.email,
+    password: parsed.data.currentPassword,
+  });
+  if (verifyError) {
+    return { success: false, error: 'Your current password is incorrect.' };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.newPassword,
+  });
+  if (error) {
+    return {
+      success: false,
+      error: 'Unable to update the password. Please try again.',
+    };
+  }
+
+  return { success: true, message: 'Password updated.' };
 }
 
 /**
