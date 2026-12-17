@@ -14,19 +14,18 @@ import { getSiteSettings } from "@/features/settings/queries";
  * placeholders are replaced with real, protective copy for Foshan Furniture
  * Industry Limited (Mombasa, Kenya), referencing the Kenya Data Protection
  * Act, 2019 and the ODPC by name only. Every fact is verified against the
- * codebase:
- * - enquiry form fields (src/features/enquiries/schemas.ts +
- *   src/components/contact/EnquiryForm.tsx): name, phone, optional email,
- *   optional interest, optional product of interest, message, a required
- *   consent checkbox and a hidden anti-spam field;
- * - no customer accounts, cart, payments or card data (project scope,
- *   README/AGENTS §3);
- * - no third-party analytics, advertising or tracking cookies (repo grep: no
- *   gtag/analytics/posthog/plausible/cookie-consent code);
- * - processors: Supabase (database + staff auth, httpOnly session cookies for
- *   staff only) and Brevo (transactional email) — src/lib/supabase-server.ts,
- *   src/lib/brevo.ts, INTEGRATIONS.md;
- * - WhatsApp contact links are user-initiated (WhatsAppButton/ContactInfo).
+ * codebase: the enquiry form's exact fields (name, phone, optional email,
+ * optional interest, optional product of interest, message, a required consent
+ * checkbox and a hidden anti-spam field), no customer accounts/cart/payments
+ * or card data, no third-party analytics, advertising or tracking cookies,
+ * user-initiated WhatsApp links, and staff-only session cookies for internal
+ * systems.
+ *
+ * Phase 5.3d (owner security directive): every technology and vendor name is
+ * removed from the public copy — platform, database, authentication and
+ * hosting vendors are unnamed, the email provider is described by role only
+ * ("a transactional email service provider"), and internal systems are
+ * described generically so the policy does not leak the tech stack.
  *
  * ANTI-HALLUCINATION: no contact details invented — the contact box reads
  * site_settings (getSiteSettings) with src/config/site.ts placeholders; no
@@ -53,7 +52,7 @@ const clauses: readonly Clause[] = [
     title: "1. Information We Collect",
     body: [
       "Enquiry form. When you send an enquiry we collect your name, phone number, email address (optional), the product or range you are interested in (optional), and the message you write to us. The form also asks for your agreement that we may contact you about the enquiry.",
-      "Staff accounts. The admin panel is for staff only. Staff sign in with an email address and password managed by Supabase Authentication; we do not offer public user accounts.",
+      "Internal staff systems. Access to internal management systems is restricted to authorised personnel and secured via industry-standard authentication protocols. No public user accounts are created or stored.",
       "What we do not collect. This website has no customer accounts, no shopping cart and no payments, so we never collect card or bank details. We use no third-party analytics, advertising or tracking cookies.",
     ],
   },
@@ -61,7 +60,7 @@ const clauses: readonly Clause[] = [
     id: "how-we-use-enquiries",
     title: "2. How We Use Your Enquiries",
     body: [
-      "We use the information you send only to respond to your enquiry — for example to answer questions, prepare a quotation or arrange a showroom visit — and to manage our catalogue and admin panel.",
+      "We use the information you send only to respond to your enquiry — for example to answer questions, prepare a quotation or arrange a showroom visit — and to manage our catalogue and business operations.",
       "We do not sell or rent personal data and we do not use it for marketing lists. We may review enquiry volumes and messages in aggregate to improve our service, without building individual profiles.",
     ],
   },
@@ -70,7 +69,7 @@ const clauses: readonly Clause[] = [
     title: "3. WhatsApp & Third-Party Messaging",
     body: [
       "If you choose to contact us through the WhatsApp buttons on this website, you leave our website and your message is handled by WhatsApp under its own privacy policy. We receive and keep the message you send us as we would any other enquiry.",
-      "A small number of service providers process data on our behalf in order to run this website: Supabase (database and staff authentication hosting) and Brevo (transactional email delivery, such as enquiry confirmations). No third-party analytics or advertising services are used.",
+      "A small number of service providers process data on our behalf in order to run this website: a hosting and database provider that stores enquiry and catalogue data, and a transactional email service provider that delivers messages such as enquiry confirmations. No third-party analytics or advertising services are used.",
     ],
   },
   {
@@ -78,7 +77,7 @@ const clauses: readonly Clause[] = [
     title: "4. Data Retention & Security",
     body: [
       "We keep enquiry records until your enquiry is resolved or closed, and we remove your personal details on request (see Your Rights). Staff login credentials are kept until the staff account is removed.",
-      "Access to enquiry and staff data is restricted to authorised staff. Our database enforces row-level access control on every table, staff sign-in is password-protected through Supabase Authentication, enquiry submissions are rate-limited against abuse, and data is transmitted over HTTPS.",
+      "Access to enquiry and staff data is restricted to authorised staff. Our systems are protected by industry-standard access controls and authentication, enquiry submissions are rate-limited against abuse, and data is transmitted over encrypted connections.",
     ],
   },
   {
