@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Cormorant_Garamond, Inter } from "next/font/google";
 
 import { SITE_BASE_URL } from "@/config/site";
+import { env } from "@/lib/env";
 
 import "./globals.css";
 
@@ -85,12 +86,23 @@ const organizationJsonLd = {
  * every path stays exactly as before.
  */
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // Phase 7: early connection to Supabase for the client-side auth/data
+  // calls (React hoists this <link> into <head>; preconnect must be an
+  // element — metadata.other only emits <meta> tags). Read through
+  // src/lib/env.ts per AGENTS §7; omitted when Supabase is unconfigured.
+  const supabaseOrigin = env.NEXT_PUBLIC_SUPABASE_URL
+    ? new URL(env.NEXT_PUBLIC_SUPABASE_URL).origin
+    : null;
+
   return (
     <html
       lang="en"
       className={`${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground font-body">
+        {supabaseOrigin ? (
+          <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+        ) : null}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

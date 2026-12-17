@@ -115,6 +115,7 @@ export function Navbar() {
             width={492}
             height={491}
             priority
+            sizes="(min-width: 1024px) 48px, 40px"
             className="h-10 w-auto object-contain lg:h-12"
           />
         </Link>

@@ -24,6 +24,7 @@ export function AdminTopHeader() {
           alt="Foshan Furniture Industry Limited"
           width={492}
           height={491}
+          sizes="(min-width: 768px) 48px, 40px"
           className="h-10 w-auto object-contain md:h-12"
         />
         <span className="hidden flex-col sm:flex">

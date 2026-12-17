@@ -86,13 +86,13 @@ export async function FeaturedPieces() {
         </FadeRise>
         <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {hasCatalogue
-            ? products.map((product, index) => {
+            ? products.map((product) => {
                 const image = normalizePublicImagePath(
                   product.images[0] ?? product.imageUrl ?? "",
                 );
                 return (
                   <li key={product.id}>
-                    <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
+                    <div className="h-full transition-all duration-300">
                       <ProductCard
                         image={image}
                         alt={product.name}
@@ -105,7 +105,7 @@ export async function FeaturedPieces() {
                         oldPrice={product.oldPrice}
                         href={`/products/${product.slug}`}
                       />
-                    </FadeRise>
+                    </div>
                   </li>
                 );
               })
@@ -120,9 +120,9 @@ export async function FeaturedPieces() {
                     </p>
                   </li>
                 )
-              : fallbackPieces.map((piece, index) => (
+              : fallbackPieces.map((piece) => (
                   <li key={piece.image}>
-                    <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
+                    <div className="h-full transition-all duration-300">
                       <ProductCard
                         image={piece.image}
                         alt={piece.alt}
@@ -130,7 +130,7 @@ export async function FeaturedPieces() {
                         sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                         titleAs="h3"
                       />
-                    </FadeRise>
+                    </div>
                   </li>
                 ))}
         </ul>

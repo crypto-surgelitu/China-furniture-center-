@@ -55,6 +55,7 @@ export async function Footer() {
               alt="Foshan Furniture Industry Limited"
               width={492}
               height={491}
+              sizes="48px"
               className="h-12 w-auto object-contain"
             />
           </Link>

@@ -36,6 +36,7 @@ export default function ForgotPasswordPage() {
               alt="Foshan Furniture Industry Limited"
               width={492}
               height={491}
+              sizes="(min-width: 768px) 56px, 40px"
               className="h-10 w-auto object-contain md:h-14"
             />
           </Link>
