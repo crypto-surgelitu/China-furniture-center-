@@ -1,20 +1,27 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { env } from '@/lib/env';
+import { checkRateLimit, recordRateLimitHit } from '@/lib/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
 
 // Phase 3.13b: staff authentication actions.
 //
 // Admin login is password-only (owner decision, 2026-12-17): `signIn` always
 // routes active staff to the dashboard. `sendPasswordResetEmail` never
-// reveals whether an address is registered. `signOut` clears the session.
+// reveals whether an address is registered. `signOut` clears the session and
+// `updatePassword` sets a new password for the current (possibly recovery)
+// session.
 //
-// NOTE: rate limiting is temporarily not applied here — this repo has no
-// shared limiter module (the former imports pointed at files that never
-// existed). Add the limiter back once the shared rate-limit utility lands.
+// Rate limiting (Phase 4.1): the in-memory sliding-window limiter
+// (@/lib/rate-limit) guards signIn (5 attempts / 15 min, failures counted)
+// and sendPasswordResetEmail (3 attempts / 15 min, sends counted), keyed by
+// email and client IP. Per-process state — a serverless restart resets the
+// counters. Enough to blunt brute force; swap the limiter internals for a
+// shared store later without changing these call sites.
 
 const DASHBOARD_REDIRECT = '/admin/dashboard';
 
@@ -26,10 +33,19 @@ export type PasswordResetResult =
   | { success: true; message: string }
   | { success: false; error: string };
 
+export type UpdatePasswordResult =
+  | { success: true; message: string }
+  | { success: false; error: string };
+
 // One answer for every reset request, so the response cannot be used to test
 // whether an email address is registered.
 const GENERIC_RESET_MESSAGE =
   'If an account exists for that email address, a password reset link is on its way.';
+
+const SIGN_IN_LIMIT = 5;
+const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+const RESET_LIMIT = 3;
+const RESET_WINDOW_MS = 15 * 60 * 1000;
 
 const signInInputSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -42,6 +58,24 @@ const emailInputSchema = z
   .toLowerCase()
   .email('Enter a valid email address.')
   .max(254);
+
+// Mirrors the reset-password form contract (1–200, no invented strength
+// policy) — the server just enforces the same bounds the client shows.
+const newPasswordSchema = z.string().min(1, 'Password is required.').max(200);
+
+/** Best-effort client IP for rate-limit keys (first x-forwarded-for hop). */
+async function clientIp(): Promise<string> {
+  const forwarded = (await headers()).get('x-forwarded-for');
+  return forwarded?.split(',')[0]?.trim() || 'local';
+}
+
+function rateLimitKeys(
+  scope: 'signin' | 'reset',
+  email: string,
+  ip: string,
+): { email: string; ip: string } {
+  return { email: `auth:${scope}:${email}`, ip: `auth:${scope}:ip:${ip}` };
+}
 
 /**
  * Password sign-in that returns the redirect target instead of navigating.
@@ -62,6 +96,36 @@ export async function signIn(
     };
   }
 
+  const keys = rateLimitKeys(
+    'signin',
+    parsed.data.email.toLowerCase(),
+    await clientIp(),
+  );
+  const emailCheck = checkRateLimit(
+    keys.email,
+    SIGN_IN_LIMIT,
+    SIGN_IN_WINDOW_MS,
+  );
+  const ipCheck = checkRateLimit(keys.ip, SIGN_IN_LIMIT, SIGN_IN_WINDOW_MS);
+  const blocked = !emailCheck.allowed
+    ? emailCheck
+    : !ipCheck.allowed
+      ? ipCheck
+      : null;
+  if (blocked && !blocked.allowed) {
+    const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
+    return {
+      success: false,
+      error: `Too many sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    };
+  }
+
+  // Failed credentials and non-staff sessions both count against the limit.
+  const recordFailure = (): void => {
+    recordRateLimitHit(keys.email, SIGN_IN_WINDOW_MS);
+    recordRateLimitHit(keys.ip, SIGN_IN_WINDOW_MS);
+  };
+
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
@@ -71,6 +135,7 @@ export async function signIn(
   if (error) {
     // One generic message for every failure mode (wrong email, wrong
     // password, unconfirmed email): never reveal whether an account exists.
+    recordFailure();
     return {
       success: false,
       error: 'Invalid email or password. Please try again.',
@@ -92,6 +157,7 @@ export async function signIn(
 
   if (!staffRow || !staffRow.is_active) {
     await supabase.auth.signOut();
+    recordFailure();
     return {
       success: false,
       error: 'Invalid email or password. Please try again.',
@@ -119,6 +185,18 @@ export async function sendPasswordResetEmail(
     return { success: false, error: 'Enter a valid email address.' };
   }
 
+  // Sends are counted, not failures — the goal is to stop reset-email
+  // flooding — and the throttled answer stays identical to a real send so
+  // the visitor learns nothing (whether the address exists or was limited).
+  const keys = rateLimitKeys('reset', parsed.data, await clientIp());
+  const emailCheck = checkRateLimit(keys.email, RESET_LIMIT, RESET_WINDOW_MS);
+  const ipCheck = checkRateLimit(keys.ip, RESET_LIMIT, RESET_WINDOW_MS);
+  if (!emailCheck.allowed || !ipCheck.allowed) {
+    return { success: true, message: GENERIC_RESET_MESSAGE };
+  }
+  recordRateLimitHit(keys.email, RESET_WINDOW_MS);
+  recordRateLimitHit(keys.ip, RESET_WINDOW_MS);
+
   // Origin comes from validated env (NEXT_PUBLIC_APP_URL, falling back to
   // NEXT_PUBLIC_SITE_URL and localhost in development).
   const appUrl =
@@ -134,6 +212,50 @@ export async function sendPasswordResetEmail(
   await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo });
 
   return { success: true, message: GENERIC_RESET_MESSAGE };
+}
+
+/**
+ * Sets a new password for the current session (Phase 4.1).
+ *
+ * Requires a valid session first — a signed-in staff user or the recovery
+ * session established by the emailed reset link (supabase-js documents this
+ * exact flow: after the reset redirect, call `auth.updateUser({ password })`).
+ * An expired or missing session gets a plain error, never a throw.
+ */
+export async function updatePassword(
+  newPassword: string,
+): Promise<UpdatePasswordResult> {
+  const parsed = newPasswordSchema.safeParse(newPassword);
+
+  if (!parsed.success) {
+    return { success: false, error: 'Enter a valid new password.' };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError || !user) {
+    return {
+      success: false,
+      error: 'Your reset link is invalid or has expired. Request a new one.',
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data });
+
+  if (error) {
+    return {
+      success: false,
+      error: 'Unable to update the password. Please try again.',
+    };
+  }
+
+  return {
+    success: true,
+    message: 'Password updated. You can now sign in with your new password.',
+  };
 }
 
 /**
