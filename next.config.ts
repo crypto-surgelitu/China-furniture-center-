@@ -31,6 +31,18 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Phase 9.2: product uploads live in the Supabase public storage bucket —
+  // next/image needs the host allowlisted so admin previews and the public
+  // gallery can render them (narrowed to public bucket objects only).
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "**.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
+  },
   experimental: {
     agentUpgrade: false,
   },

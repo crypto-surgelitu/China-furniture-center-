@@ -9,6 +9,7 @@ import { ArrowLeft, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react"
 import { useForm } from "react-hook-form";
 
 import { AdminCard } from "@/components/admin/admin-card";
+import { ProductImagesSection } from "@/components/admin/product-images-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -106,6 +107,9 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
+  // Phase 9.2: createProduct returns the new row's id — held here so the
+  // Images section can flush files staged before the row existed.
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   const {
     register,
@@ -139,6 +143,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
         setFormError(result.error.message);
         return;
       }
+      if (mode === "create") setCreatedId(result.data.productId);
       setSaved(true);
     } catch {
       // A server action promise rejects on transport failure; the message
@@ -362,6 +367,11 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
           />
         </div>
       </AdminCard>
+
+      <ProductImagesSection
+        productId={mode === "edit" ? product.id : createdId}
+        initialImages={mode === "edit" ? product.images : []}
+      />
 
       <AdminCard className="p-6 md:p-8">
         <h2 className="font-heading text-2xl tracking-tight text-charcoal">
