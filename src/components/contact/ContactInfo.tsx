@@ -1,17 +1,14 @@
-import Image from "next/image";
-import Link from "next/link";
-import { ArrowUpRight, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
-
-import { buttonVariants } from "@/components/ui/button";
-import { siteConfig } from "@/config/site";
-import { cn } from "@/lib/utils";
-import type { SiteSettings } from "@/features/settings/types";
-
 /**
  * Contact showroom details — Stitch export (project 5487036220347946674, screen
  * dd947c6e346f4112b7d618349a8172f2): hairline-divided details list (with Lucide
  * icons per owner direction 2026-12-14), a full-width "Chat on WhatsApp" CTA and
- * the 4:3 map placeholder with the export's [MAP HERE] caption + "Get directions".
+ * the 4:3 map block with "Get directions".
+ *
+ * Phase 5.1 (owner directive): the decorative map image is replaced with a
+ * responsive OpenStreetMap embed (no API key). The showroom address is still
+ * the placeholder [ADDRESS HERE], so the map is deliberately city-level —
+ * Mombasa, Kenya, the documented founding city (DESIGN.md §1a) — with NO
+ * invented pin. The exact pin drops in when the owner confirms the address.
  *
  * Phase 3.2 (owner wiring): values come from the site_settings row passed as
  * a prop (server-side fetch); src/config/site.ts remains the client fallback
@@ -19,6 +16,14 @@ import type { SiteSettings } from "@/features/settings/types";
  * Phase 3.3). The WhatsApp href keeps the pre-filled message and digit-strip
  * from WhatsAppButton.tsx.
  */
+
+import Link from "next/link";
+import { ArrowUpRight, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+
+import { buttonVariants } from "@/components/ui/button";
+import { siteConfig } from "@/config/site";
+import { cn } from "@/lib/utils";
+import type { SiteSettings } from "@/features/settings/types";
 
 const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furniture.";
 
@@ -64,20 +69,27 @@ export function ContactInfo({ settings }: { settings?: SiteSettings | null }) {
       </Link>
 
       <div className="space-y-3">
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-secondary">
-          <Image
-            src="/images/contact-map.webp"
-            alt="Decorative map illustration of showroom location"
-            fill
-            sizes="(min-width: 1024px) 40vw, 100vw"
-            className="object-cover"
+        {/* Responsive OpenStreetMap embed (no API key) — city-level Mombasa, the
+            documented founding city (DESIGN.md §1a). No invented showroom pin:
+            the marker drops in together with the confirmed [ADDRESS HERE]. */}
+        <div className="aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-secondary">
+          <iframe
+            title="OpenStreetMap showing Mombasa, Kenya"
+            src="https://www.openstreetmap.org/export/embed.html?bbox=39.60%2C-4.10%2C39.75%2C-3.98&layer=mapnik"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="h-full w-full border-0"
           />
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-muted-foreground">[MAP HERE]</span>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-sm text-muted-foreground">
+            Mombasa, Kenya — showroom pin pending [ADDRESS HERE]
+          </span>
           <a
-            href="#"
-            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium uppercase tracking-label text-foreground transition-colors hover:text-primary"
+            href="https://www.openstreetmap.org/#map=13/-4.0435/39.6682"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs font-medium uppercase tracking-label text-foreground transition-colors hover:text-primary"
           >
             Get directions
             <ArrowUpRight aria-hidden="true" className="size-4" strokeWidth={1.5} />

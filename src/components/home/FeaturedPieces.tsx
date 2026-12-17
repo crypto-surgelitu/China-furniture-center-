@@ -66,14 +66,18 @@ export async function FeaturedPieces() {
           <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
             Featured pieces
           </h2>
-          <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {hasCatalogue
-              ? products.map((product) => {
-                  const image = normalizePublicImagePath(
-                    product.images[0] ?? product.imageUrl ?? "",
-                  );
-                  return (
-                    <li key={product.id}>
+        </FadeRise>
+        {/* Phase 5.1: each card reveals on its own beat (80ms stagger, capped)
+            — DESIGN.md §6 fade-and-rise. h-full keeps the row heights even. */}
+        <ul className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+          {hasCatalogue
+            ? products.map((product, index) => {
+                const image = normalizePublicImagePath(
+                  product.images[0] ?? product.imageUrl ?? "",
+                );
+                return (
+                  <li key={product.id}>
+                    <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
                       <ProductCard
                         image={image}
                         alt={product.name}
@@ -86,22 +90,24 @@ export async function FeaturedPieces() {
                         oldPrice={product.oldPrice}
                         href={`/products/${product.slug}`}
                       />
-                    </li>
-                  );
-                })
-              : hasSupabase
-                ? (
-                    <li className="col-span-full border border-border bg-background p-8 text-center sm:col-span-2 lg:col-span-3">
-                      <p className="font-heading text-2xl text-foreground">
-                        Featured pieces coming soon
-                      </p>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Explore the full collection in the meantime.
-                      </p>
-                    </li>
-                  )
-                : fallbackPieces.map((piece) => (
-                    <li key={piece.image}>
+                    </FadeRise>
+                  </li>
+                );
+              })
+            : hasSupabase
+              ? (
+                  <li className="col-span-full border border-border bg-background p-8 text-center sm:col-span-2 lg:col-span-3">
+                    <p className="font-heading text-2xl text-foreground">
+                      Featured pieces coming soon
+                    </p>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Explore the full collection in the meantime.
+                    </p>
+                  </li>
+                )
+              : fallbackPieces.map((piece, index) => (
+                  <li key={piece.image}>
+                    <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
                       <ProductCard
                         image={piece.image}
                         alt={piece.alt}
@@ -109,10 +115,10 @@ export async function FeaturedPieces() {
                         sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                         titleAs="h3"
                       />
-                    </li>
-                  ))}
-          </ul>
-        </FadeRise>
+                    </FadeRise>
+                  </li>
+                ))}
+        </ul>
       </div>
     </section>
   );

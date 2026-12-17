@@ -42,9 +42,12 @@ export function Capabilities() {
             <p className="mb-2 text-xs font-medium uppercase tracking-label text-foreground">
               Capabilities
             </p>
-            <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-              An integrated approach to furniture
-            </h2>
+            {/* Phase 5.1: section heading slides in gently (DESIGN.md §6). */}
+            <FadeRise x={-24}>
+              <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
+                An integrated approach to furniture
+              </h2>
+            </FadeRise>
           </div>
           <ul className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {pillars.map((pillar) => (

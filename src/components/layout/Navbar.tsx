@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useMotionValueEvent, useScroll } from "framer-motion";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -51,12 +52,13 @@ export function Navbar() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const furnitureRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 8);
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  // Framer Motion owns the scroll position (Phase 5.1): one shared motion
+  // value drives the bar's slight shrink and its grounding shadow
+  // (DESIGN.md §5 "shrinks slightly on scroll"). useScroll measures the
+  // current offset when it starts, so a mid-page reload is covered by the
+  // same "change" subscription — no extra effect needed.
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, "change", (latest) => setScrolled(latest > 8));
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -78,16 +80,32 @@ export function Navbar() {
 
   const navLinkClasses = (active: boolean) =>
     cn(
-      "relative py-2 text-xs font-medium leading-4 tracking-label transition-colors duration-200 hover:text-brand-red",
-      active ? "text-brand-red" : "text-foreground",
+      // Phase 5.1 hover: subtle opacity shift + a hairline underline that draws
+      // in (DESIGN.md §6 motion budget; brand red stays a sparse accent).
+      "group relative py-2 text-xs font-medium leading-4 tracking-label transition-colors duration-300 hover:text-brand-red",
+      active ? "text-brand-red" : "text-foreground opacity-80 hover:opacity-100",
     );
+
+  // Shared underline snippet (not a component): one shape for active + hover.
+  const renderNavUnderline = (active: boolean) => (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute inset-x-0 bottom-1 h-0.5 origin-left bg-brand-red transition-transform duration-300 ease-out motion-reduce:transition-none",
+        active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100",
+      )}
+    />
+  );
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background">
       <div
         className={cn(
-          "flex h-16 items-center justify-between px-6 transition-all duration-200 motion-reduce:transition-none md:h-20",
-          scrolled && "md:h-18",
+          // Phase 5.1: the slight scroll-shrink (DESIGN.md §5) plus a grounding
+          // hairline shadow. Heights stay 64px mobile / 80px desktop at rest
+          // and 72px scrolled (clear space ≥ ¼ logo diameter, DESIGN.md §2).
+          "flex h-16 items-center justify-between px-6 transition-all duration-300 ease-in-out motion-reduce:transition-none md:h-20",
+          scrolled ? "shadow-sm md:h-18" : "shadow-none",
         )}
       >
         <Link href="/" onClick={() => setMenuOpen(false)} className="flex-none p-1">
@@ -109,9 +127,7 @@ export function Navbar() {
               className={navLinkClasses(isActive(homeLink.href))}
             >
               {homeLink.label}
-              {isActive(homeLink.href) ? (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-0.5 bg-brand-red" />
-              ) : null}
+              {renderNavUnderline(isActive(homeLink.href))}
             </Link>
           ) : null}
 
@@ -145,9 +161,7 @@ export function Navbar() {
             >
               Furniture
               <ChevronDown aria-hidden="true" className="size-4" strokeWidth={1.5} />
-              {isActive("/collections") ? (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-0.5 bg-brand-red" />
-              ) : null}
+              {renderNavUnderline(isActive("/collections"))}
             </Link>
             <div
               id="furniture-menu"
@@ -180,6 +194,7 @@ export function Navbar() {
               className={navLinkClasses(isActive(link.href))}
             >
               {link.label}
+              {renderNavUnderline(isActive(link.href))}
             </Link>
           ))}
         </nav>
@@ -220,11 +235,12 @@ export function Navbar() {
         id="mobile-menu"
         aria-label="Mobile navigation"
         className={cn(
-          "border-t border-border bg-background px-6 py-4 md:hidden",
+          // Phase 5.1: generous drawer rhythm (py-8, one 44px row per link).
+          "border-t border-border bg-background px-6 py-8 md:hidden",
           menuOpen ? "block" : "hidden",
         )}
       >
-        <ul className="space-y-3">
+        <ul className="space-y-1">
           {drawerLinks.map((link) => {
             const active = isActive(link.href);
             return (
@@ -234,8 +250,10 @@ export function Navbar() {
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                   className={cn(
-                    "flex min-h-11 items-center text-xs font-medium leading-4 tracking-label transition-colors duration-200 hover:text-brand-red",
-                    active ? "text-brand-red" : "text-foreground",
+                    "flex min-h-11 w-full items-center text-xs font-medium leading-4 tracking-label transition-colors duration-300 hover:text-brand-red",
+                    active
+                      ? "text-brand-red"
+                      : "text-foreground opacity-80 hover:opacity-100",
                   )}
                 >
                   {link.label}

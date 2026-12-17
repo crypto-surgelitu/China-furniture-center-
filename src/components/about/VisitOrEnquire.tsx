@@ -26,9 +26,12 @@ export function VisitOrEnquire() {
                 <p className="text-xs font-medium uppercase tracking-label text-primary">
                   Showroom &amp; concierge
                 </p>
-                <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-                  Visit or enquire
-                </h2>
+                {/* Phase 5.1: section heading slides in gently (DESIGN.md §6). */}
+                <FadeRise x={-24}>
+                  <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
+                    Visit or enquire
+                  </h2>
+                </FadeRise>
                 <p className="text-base text-muted-foreground">
                   Speak with our team for residential, office, or hospitality
                   enquiries.

@@ -37,9 +37,12 @@ export function Craftsmanship() {
               <p className="text-xs font-medium uppercase tracking-label text-primary">
                 Craftsmanship
               </p>
-              <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-                Consistent quality in every detail
-              </h2>
+              {/* Phase 5.1: section heading slides in gently (DESIGN.md §6). */}
+              <FadeRise x={-24}>
+                <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
+                  Consistent quality in every detail
+                </h2>
+              </FadeRise>
               <p className="text-base text-muted-foreground">
                 Every piece in our collection is selected and built for
                 longevity. From reinforced hardwood frames and high-resilience

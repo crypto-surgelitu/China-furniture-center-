@@ -24,9 +24,12 @@ export function ValuesOrShowroom() {
               <p className="text-xs font-medium uppercase tracking-label text-primary">
                 The showroom
               </p>
-              <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-                Experience the finishes in person
-              </h2>
+              {/* Phase 5.1: section heading slides in gently (DESIGN.md §6). */}
+              <FadeRise x={-24}>
+                <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
+                  Experience the finishes in person
+                </h2>
+              </FadeRise>
               <p className="text-base text-muted-foreground">
                 Choosing furniture is a tactile decision. Visit our Mombasa
                 showroom to test seating comfort, compare timber tones and

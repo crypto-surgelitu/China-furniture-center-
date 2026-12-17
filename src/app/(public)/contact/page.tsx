@@ -41,8 +41,10 @@ export default async function ContactPage() {
                 <ContactInfo settings={settings} />
               </FadeRise>
             </div>
+            {/* Phase 5.1: the form container fades and rises one beat after the
+                details column (DESIGN.md §6). */}
             <div className="lg:col-span-6 lg:col-start-7">
-              <FadeRise>
+              <FadeRise delay={0.12}>
                 <EnquiryForm products={productNames} />
               </FadeRise>
             </div>

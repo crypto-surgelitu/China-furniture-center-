@@ -25,9 +25,12 @@ export function BrandStory() {
               <p className="mb-3 text-xs font-medium uppercase tracking-label text-primary">
                 Our story
               </p>
-              <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
-                Crafted for enduring spaces since 2012.
-              </h2>
+              {/* Phase 5.1: section heading slides in gently (DESIGN.md §6). */}
+              <FadeRise x={-24}>
+                <h2 className="font-heading text-3xl tracking-tight text-foreground md:text-4xl">
+                  Crafted for enduring spaces since 2012.
+                </h2>
+              </FadeRise>
             </div>
             <div className="space-y-6 lg:col-span-8 lg:pl-8">
               <p className="text-lg text-foreground">

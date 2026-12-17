@@ -7,7 +7,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        // Phase 5.1: standardised primary hover (duration-300 ease-in-out,
+        // slight scale + soft shadow). Scale is motion-safe only — DESIGN.md §6
+        // requires prefers-reduced-motion support.
+        default: "bg-primary text-primary-foreground transition-all duration-300 ease-in-out hover:bg-primary/80 hover:shadow-lg motion-reduce:transition-none motion-safe:hover:scale-105",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

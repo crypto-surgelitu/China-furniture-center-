@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatPrice } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /**
  * Shared product card — the single card implementation, extracted verbatim from
@@ -105,12 +106,20 @@ export function ProductCard({
           ) : null}
         </p>
         {href ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground"
-            render={<Link href={href}>Read more</Link>}
-          />
+          // Phase 5.1 bugfix: Base UI's Button `render={<Link/>}` merged
+          // `type="button"` onto the anchor and raised the Button/Link render
+          // conflict in the console. A plain Link on the button styles is the
+          // established pattern (ContactInfo, ProductInfo) and keeps the
+          // DESIGN.md §5 "Read more" outline → brand-red hover exactly.
+          <Link
+            href={href}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "mt-2 min-h-11 border-foreground px-6 text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground",
+            )}
+          >
+            Read more
+          </Link>
         ) : (
           <Button
             type="button"

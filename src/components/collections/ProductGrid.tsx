@@ -103,12 +103,14 @@ export function ProductGrid({ products }: { products?: Product[] }) {
   // is real catalogue data, so an empty array renders a proper empty state.
   return (
     <section aria-label="Catalogue products" className="bg-secondary">
-      <FadeRise>
-        <div className="mx-auto max-w-content px-6 pt-12 md:pt-16">
-          <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {products === undefined
-              ? pieces.map((piece) => (
-                  <li key={piece.image}>
+      {/* Phase 5.1: the grid reveals card by card (80ms stagger, capped at six
+          beats) instead of as one block — DESIGN.md §6. */}
+      <div className="mx-auto max-w-content px-6 pt-12 md:pt-16">
+        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {products === undefined
+            ? pieces.map((piece, index) => (
+                <li key={piece.image}>
+                  <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
                     <ProductCard
                       image={piece.image}
                       alt={piece.alt}
@@ -117,25 +119,29 @@ export function ProductGrid({ products }: { products?: Product[] }) {
                       offer={piece.offer}
                       titleAs="h2"
                     />
-                  </li>
-                ))
-              : products.length === 0
-                ? (
-                    <li className="col-span-full border border-border bg-background p-8 text-center md:col-span-2 lg:col-span-3">
+                  </FadeRise>
+                </li>
+              ))
+            : products.length === 0
+              ? (
+                  <li className="col-span-full border border-border bg-background p-8 text-center md:col-span-2 lg:col-span-3">
+                    <FadeRise>
                       <p className="font-heading text-2xl text-foreground">
                         No pieces to show yet
                       </p>
                       <p className="mt-2 text-sm text-muted-foreground">
                         New pieces are added regularly. Please check back soon.
                       </p>
-                    </li>
-                  )
-                : products.map((product) => {
-                    const image = normalizePublicImagePath(
-                      product.images[0] ?? product.imageUrl ?? "",
-                    );
-                    return (
-                      <li key={product.id}>
+                    </FadeRise>
+                  </li>
+                )
+              : products.map((product, index) => {
+                  const image = normalizePublicImagePath(
+                    product.images[0] ?? product.imageUrl ?? "",
+                  );
+                  return (
+                    <li key={product.id}>
+                      <FadeRise delay={Math.min(index, 5) * 0.08} className="h-full">
                         <ProductCard
                           image={image}
                           alt={product.name}
@@ -148,12 +154,12 @@ export function ProductGrid({ products }: { products?: Product[] }) {
                           oldPrice={product.oldPrice}
                           href={`/products/${product.slug}`}
                         />
-                      </li>
-                    );
-                  })}
-          </ul>
-        </div>
-      </FadeRise>
+                      </FadeRise>
+                    </li>
+                  );
+                })}
+        </ul>
+      </div>
     </section>
   );
 }

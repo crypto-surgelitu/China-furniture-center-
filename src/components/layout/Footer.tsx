@@ -33,8 +33,10 @@ export async function Footer() {
   const settings = await getSiteSettings();
   return (
     <footer className="w-full border-t border-border bg-secondary text-foreground">
-      <div className="mx-auto grid max-w-content grid-cols-1 gap-8 px-6 py-12 md:grid-cols-4">
-        <div className="space-y-4">
+      {/* Phase 5.1: four columns aligned on one top edge, generous rhythm on
+          every breakpoint (mobile stacks with a 48px gap). */}
+      <div className="mx-auto grid max-w-content grid-cols-1 items-start gap-12 px-6 py-16 md:grid-cols-4 md:gap-10 md:py-20 lg:gap-14">
+        <div className="flex flex-col gap-6 md:max-w-xs">
           <Link href="/" className="inline-block">
             <Image
               src="/brand/foshan_logo_mark_transparent.png"
@@ -44,17 +46,17 @@ export async function Footer() {
               className="h-12 w-auto object-contain"
             />
           </Link>
-          <p className="text-sm leading-5">{siteConfig.companyProfile}</p>
+          <p className="text-sm leading-7">{siteConfig.companyProfile}</p>
         </div>
 
-        <div className="space-y-3">
+        <div className="flex flex-col gap-5">
           <h2 className={columnHeading}>Categories</h2>
-          <ul className="space-y-2 text-sm">
+          <ul className="flex flex-col gap-3 text-sm">
             {categoryLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="transition-colors duration-200 hover:text-brand-red"
+                  className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red"
                 >
                   {link.label}
                 </Link>
@@ -63,14 +65,14 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="space-y-3">
+        <div className="flex flex-col gap-5">
           <h2 className={columnHeading}>Company</h2>
-          <ul className="space-y-2 text-sm">
+          <ul className="flex flex-col gap-3 text-sm">
             {companyLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="transition-colors duration-200 hover:text-brand-red"
+                  className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red"
                 >
                   {link.label}
                 </Link>
@@ -79,9 +81,9 @@ export async function Footer() {
           </ul>
         </div>
 
-        <div className="space-y-3">
+        <div className="flex flex-col gap-5">
           <h2 className={columnHeading}>Contact</h2>
-          <address className="space-y-2 text-sm not-italic">
+          <address className="flex flex-col gap-3 text-sm not-italic">
             <p>{settings?.address || siteConfig.contact.address}</p>
             <p>{settings?.phone || siteConfig.contact.phone}</p>
             <p>{settings?.email || siteConfig.contact.email}</p>
@@ -90,16 +92,19 @@ export async function Footer() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-content border-t border-border px-6 pt-6 pb-20">
-        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="flex flex-wrap items-center gap-6 text-sm">
+      {/* Phase 5.1: pb-24 keeps this row clear of the floating WhatsApp button
+          (56px + margin, bottom-right) at every width, and the row itself is
+          laid out for luxury alignment — legal left, social right. */}
+      <div className="mx-auto max-w-content border-t border-border px-6 pt-8 pb-24">
+        <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm sm:justify-start">
             <p>&copy; {siteConfig.name}</p>
             {/* 44px hit area + full-opacity focus ring (established pattern);
                 replaces the dead #privacy anchor — resolves the recorded
                 auditor HIGH-4 (Terms QA) once /privacy ships. */}
             <Link
               href="/privacy"
-              className="inline-flex min-h-11 items-center transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+              className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             >
               Privacy Policy
             </Link>
@@ -107,18 +112,18 @@ export async function Footer() {
                 replaces the dead #terms anchor — TASKS §7 legal-row record. */}
             <Link
               href="/terms"
-              className="inline-flex min-h-11 items-center transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+              className="inline-flex min-h-11 items-center transition-colors duration-300 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             >
               Terms and Conditions
             </Link>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-4">
             <a
               href={siteConfig.socials.instagram}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram"
-              className="transition-colors duration-200 hover:text-brand-red"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
             >
               <svg
                 aria-hidden="true"
@@ -140,7 +145,7 @@ export async function Footer() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook"
-              className="transition-colors duration-200 hover:text-brand-red"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
             >
               <svg
                 aria-hidden="true"
