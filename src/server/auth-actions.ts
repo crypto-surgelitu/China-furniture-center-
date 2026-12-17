@@ -5,15 +5,12 @@ import { z } from 'zod';
 
 import { env } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
-import { requireStaffSession } from '@/server/auth';
 
 // Phase 3.13b: staff authentication actions.
 //
 // Admin login is password-only (owner decision, 2026-12-17): `signIn` always
-// routes active staff to the dashboard. `verifyTotp` remains available for a
-// future TOTP re-enable (it completes AAL2 elevation for an AAL1 staff
-// session). `sendPasswordResetEmail` never reveals whether an address is
-// registered. `signOut` clears the session.
+// routes active staff to the dashboard. `sendPasswordResetEmail` never
+// reveals whether an address is registered. `signOut` clears the session.
 //
 // NOTE: rate limiting is temporarily not applied here — this repo has no
 // shared limiter module (the former imports pointed at files that never
@@ -24,8 +21,6 @@ const DASHBOARD_REDIRECT = '/admin/dashboard';
 export type SignInResult =
   | { success: true; redirectTo: string }
   | { success: false; error: string };
-
-export type VerifyTotpResult = { success: true };
 
 export type PasswordResetResult =
   | { success: true; message: string }
@@ -39,14 +34,6 @@ const GENERIC_RESET_MESSAGE =
 const signInInputSchema = z.object({
   email: z.string().trim().email().max(254),
   password: z.string().min(1).max(200),
-});
-
-const verifyInputSchema = z.object({
-  factorId: z.string().trim().uuid(),
-  otp: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app.'),
 });
 
 const emailInputSchema = z
@@ -115,85 +102,6 @@ export async function signIn(
   // the TOTP challenge, because requireStaff() no longer enforces AAL2. A
   // TOTP redirect without enforcement would be false assurance.
   return { success: true, redirectTo: DASHBOARD_REDIRECT };
-}
-
-/**
- * Completes a TOTP sign-in: challenges the factor, then verifies the code.
- *
- * Requires an existing AAL1 staff session — the user must have just signed in
- * with their password. `mfa.verify` writes the elevated AAL2 session into the
- * httpOnly Supabase cookies.
- */
-export async function verifyTotp(
-  factorId: string,
-  otp: string,
-): Promise<VerifyTotpResult> {
-  // The TOTP elevation step runs while the session is still AAL1;
-  // requireStaffSession() verifies the Supabase session and the active
-  // admin_users row without requiring an elevated session.
-  const staff = await requireStaffSession();
-  if (!staff.ok) {
-    throw new Error(
-      staff.error.code === 'FORBIDDEN'
-        ? 'Staff access required.'
-        : 'Your session has ended. Sign in again to continue.',
-    );
-  }
-
-  const parsed = verifyInputSchema.safeParse({ factorId, otp });
-
-  if (!parsed.success) {
-    throw new Error(
-      'Enter the 6-digit code from your authenticator app and try again.',
-    );
-  }
-
-  const supabase = await createSupabaseServerClient();
-
-  const { data: assurance } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-  if (!assurance || assurance.currentLevel === null) {
-    throw new Error('Your session has ended. Sign in again to continue.');
-  }
-
-  // Already elevated (for example a retried submission): nothing to verify.
-  if (assurance.currentLevel === 'aal2') {
-    return { success: true };
-  }
-
-  // AAL2 must be the next level (a verified factor must exist).
-  if (assurance.currentLevel !== 'aal1' || assurance.nextLevel !== 'aal2') {
-    throw new Error(
-      'Two-factor sign-in is not available for this session. Sign in again to continue.',
-    );
-  }
-
-  // auth-js 2.119 has no `challengeType` parameter: the factor type is
-  // resolved server-side from `factorId`.
-  const { data: challenge, error: challengeError } =
-    await supabase.auth.mfa.challenge({ factorId: parsed.data.factorId });
-
-  if (challengeError || !challenge) {
-    throw new Error(
-      'That authenticator is no longer available. Sign in again and retry.',
-    );
-  }
-
-  const { error: verifyError } = await supabase.auth.mfa.verify({
-    factorId: parsed.data.factorId,
-    challengeId: challenge.id,
-    // auth-js names the TOTP field `code` (MFAVerifyTOTPParams).
-    code: parsed.data.otp,
-  });
-
-  if (verifyError) {
-    throw new Error(
-      'That code is not valid or has expired. Enter the current 6-digit code.',
-    );
-  }
-
-  return { success: true };
 }
 
 /**

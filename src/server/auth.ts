@@ -20,8 +20,7 @@ export type StaffUser = {
 /**
  * Signed-in Supabase user mapped to an ACTIVE admin_users row.
  *
- * Shared by requireStaff() and the TOTP elevation step (verifyTotp), which
- * runs while the session is still AAL1.
+ * Backend implementation behind requireStaff().
  */
 export async function requireStaffSession(): Promise<ActionResult<StaffUser>> {
   const supabase = await createSupabaseServerClient();

@@ -33,7 +33,7 @@ All secrets live in environment variables. `.env.example` lists names and placeh
 
 - Staff-only, email + password, invite-only. Public sign-up is disabled.
 - Staff are created by the owner in Supabase Auth and mapped to an `admin_users` row. There is no self-service registration.
-- TOTP MFA is required for staff accounts.
+- Admin auth is password-only. TOTP/AAL2 is disabled and not required for staff login.
 - The app uses the anon/publishable key plus the staff session; the service-role key is not required for normal catalogue operations. If it is ever used for an administrative task, it stays in `src/server/**` and never reaches the browser.
 - Middleware refreshes the session. Every server action and route handler checks auth itself through `requireStaff()` / `requireOwner()`.
 

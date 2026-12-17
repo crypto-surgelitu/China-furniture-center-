@@ -181,7 +181,7 @@ Direct browser-to-bucket uploads with signed URLs are deliberately not used in v
 
 - Supabase Auth, email + password, invite-only. Public sign-up is disabled.
 - An `admin_users` row maps the Supabase auth user to a display name, role (`owner` or `admin`) and active flag. The role is read from the database, not trusted from the client.
-- TOTP MFA is required for staff accounts. Sessions are refreshed by middleware; every server action and route handler checks auth again through `requireStaff()`.
+- Admin auth is password-only. TOTP/AAL2 is disabled and not required for staff login. Sessions are refreshed by middleware; every server action and route handler checks auth again through `requireStaff()`.
 - Middleware redirects unauthenticated `/admin/*` requests to `/admin/login`. Middleware is a convenience, never the only gate.
 - Deactivating a staff member sets `is_active = false` and revokes access; audit history stays.
 - There are no customer accounts and no public profile area.

@@ -283,7 +283,7 @@ Applies to the backend agent, and to the frontend agent wherever it touches data
 
 ### Security and access
 - **Row Level Security is enabled on every table, default deny.** Write explicit policies for anonymous visitors and authenticated staff. Anonymous visitors may read only published products and categories, and may insert an enquiry. They may never read drafts, enquiries, settings or audit records.
-- Staff access is invite-only through Supabase Auth; public sign-up is disabled. **TOTP MFA is required for staff accounts.** Access changes are made by the owner and audited.
+- Staff access is invite-only through Supabase Auth; public sign-up is disabled. **Admin auth is password-only. TOTP/AAL2 is disabled and not required for staff login.** Access changes are made by the owner and audited.
 - Every server action and route handler **checks authentication itself** through one central guard (`requireStaff()` in `src/server/auth`). Middleware alone is never enough.
 - The Supabase **service role key is server-only**. It must never reach the client, never appear in a `NEXT_PUBLIC_` variable, and is used only inside `src/server/**` for operations that truly need it.
 - **Storage:** a public bucket for product images; writes are admin-only. Validate file type, size and file signature server-side. If a private bucket is ever needed, record the decision in `docs/DECISIONS.md`.
