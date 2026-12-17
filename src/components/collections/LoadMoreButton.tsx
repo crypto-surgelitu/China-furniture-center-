@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
  */
 export function LoadMoreButton() {
   return (
-    <div className="bg-secondary pb-16 md:pb-24">
+    // Phase 5.3c: pt mirrors the grid's top rhythm so the control breathes
+    // instead of hugging the last card row.
+    <div className="bg-secondary pt-12 pb-16 md:pt-16 md:pb-24">
       <FadeRise>
         <div className="mx-auto flex max-w-content justify-center px-6">
           <Button type="button" variant="outline" className="min-h-11 px-8">

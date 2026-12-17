@@ -19,7 +19,7 @@ export function BrandStory() {
   return (
     <section className="bg-background">
       <FadeRise>
-        <div className="mx-auto max-w-content px-6 py-16 md:py-28">
+        <div className="mx-auto max-w-content px-6 py-16 md:py-24">
           <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-4">
               <p className="mb-3 text-xs font-medium uppercase tracking-label text-primary">

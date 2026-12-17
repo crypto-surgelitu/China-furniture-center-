@@ -12,7 +12,7 @@ export function CollectionsHero() {
   return (
     <section className="border-b border-border bg-background">
       <FadeRise>
-        <div className="mx-auto max-w-content px-6 pt-14 pb-10 md:pt-20 md:pb-12">
+        <div className="mx-auto max-w-content px-6 pt-16 pb-10 md:pt-24 md:pb-12">
           <p className="mb-3 text-xs font-medium uppercase tracking-label text-muted-foreground">
             Catalogue
           </p>

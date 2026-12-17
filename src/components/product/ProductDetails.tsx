@@ -50,7 +50,7 @@ export function ProductDetails({ product }: { product?: Product | null }) {
   return (
     <section className="border-y border-border bg-secondary">
       <FadeRise>
-        <div className="mx-auto max-w-content px-6 py-16 lg:py-24">
+        <div className="mx-auto max-w-content px-6 py-16 md:py-24">
           <div className="mb-16 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6">
               <h2 className="mb-5 font-heading text-3xl tracking-tight text-foreground md:text-4xl">

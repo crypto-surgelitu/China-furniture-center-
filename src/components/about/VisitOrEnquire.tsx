@@ -19,7 +19,7 @@ export function VisitOrEnquire() {
   return (
     <section id="contact-strip" className="border-t border-border bg-background">
       <FadeRise>
-        <div className="mx-auto max-w-content px-6 py-16">
+        <div className="mx-auto max-w-content px-6 py-16 md:py-24">
           <div className="border border-border bg-background p-8 md:p-12">
             <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
               <div className="space-y-3 lg:col-span-5">

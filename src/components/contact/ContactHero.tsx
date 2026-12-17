@@ -14,7 +14,7 @@ export function ContactHero() {
   return (
     <section className="border-b border-border bg-secondary">
       <FadeRise>
-        <div className="mx-auto max-w-content px-6 py-14 md:py-20">
+        <div className="mx-auto max-w-content px-6 py-16 md:py-24">
           <nav aria-label="Breadcrumb" className="mb-4">
             <ol className="flex items-center gap-2 text-xs font-medium uppercase tracking-label text-foreground">
               <li>
