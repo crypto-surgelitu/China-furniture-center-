@@ -16,15 +16,15 @@ import { signIn } from "@/server/auth-actions";
 /**
  * Admin login card (client leaf; the page wrapper is a server component so
  * the server-action import stays out of the page's prerender graph). Phase
- * 3.13c: `signIn(email, password)` RETURNS the AAL signal instead of
- * navigating — `{ success: true, redirectTo }` sends password-only sign-ins
- * of MFA-enrolled staff to the TOTP challenge and everyone else to the admin
- * dashboard (owner brief STEP 3). `loginSchema` is a client MIRROR of the
- * server's non-exported `signInSchema` (src/server/auth-actions.ts,
- * backend-owned — keep the two in sync): the server validates again, so this
- * copy is UX only. Field-level errors render in-page from `formState.errors`
- * (`noValidate` + kept `required` semantics), while sign-in failures keep the
- * ONE generic banner — no account enumeration.
+ * 3.15: password-only sign-in — on success the server action's
+ * `{ success: true, redirectTo }` is honoured by routing straight to the
+ * admin dashboard (the TOTP challenge route was removed). `loginSchema` is a
+ * client MIRROR of the server's non-exported `signInSchema`
+ * (src/server/auth-actions.ts, backend-owned — keep the two in sync): the
+ * server validates again, so this copy is UX only. Field-level errors render
+ * in-page from `formState.errors` (`noValidate` + kept `required`
+ * semantics), while sign-in failures keep the ONE generic banner — no
+ * account enumeration.
  */
 
 const loginSchema = z.object({
@@ -74,16 +74,10 @@ export function LoginForm() {
         return;
       }
 
-      // Phase 3.13c: signIn returns the AAL signal instead of navigating.
-      // MFA-enrolled staff land on the TOTP challenge; everyone else on the
-      // admin dashboard (owner brief STEP 3). NOTE: the action's own
-      // DASHBOARD_REDIRECT constant is '/staff/dashboard', which has no
-      // route — the brief mandates /admin/dashboard (flagged in
-      // docs/TASKS.md §6).
-      if (result.redirectTo === "/admin/login/totp") {
-        router.push("/admin/login/totp");
-        return;
-      }
+      // Phase 3.15: password-only sign-in — the TOTP challenge route was
+      // removed, so every successful sign-in lands on the admin dashboard
+      // (the brief mandates /admin/dashboard, not the action's
+      // '/staff/dashboard' constant — flagged in docs/TASKS.md §6).
       router.push("/admin/dashboard");
     } catch {
       // Transport failure only — the message stays generic (AGENTS.md §7).
@@ -210,12 +204,10 @@ export function LoginForm() {
           </Button>
         </div>
         <div className="pt-1 text-center">
-          {/* Phase 3.13: the link is live — /admin/login/forgot-password
-              renders the reset-request screen. Its submit action is still
-              NEEDS-BACKEND (docs/TASKS.md §6). The post-password TOTP
-              redirect (→ /admin/login/totp) cannot be wired yet: signIn()
-              hard-redirects to /admin/dashboard server-side and exposes no
-              AAL/factor signal (also flagged in docs/TASKS.md §6). */}
+          {/* The link is live — /admin/login/forgot-password renders the
+              reset-request screen, wired to sendPasswordResetEmail
+              (Phase 3.13c) and exempt from the signed-out proxy redirect
+              (Phase 3.15). */}
           <Link
             href="/admin/login/forgot-password"
             className="inline-flex min-h-11 items-center justify-center text-sm text-foreground transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"

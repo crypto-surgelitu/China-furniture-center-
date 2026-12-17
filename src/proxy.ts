@@ -17,7 +17,12 @@ import { env } from "@/lib/env";
 export default async function proxy(request: NextRequest) {
   const response = NextResponse.next();
   const { pathname } = request.nextUrl;
-  const isAdminLogin = pathname === "/admin/login";
+  // Phase 3.15: match the login screen AND its sub-routes
+  // (/admin/login/forgot-password) so signed-out users can reach them
+  // without bouncing back to /admin/login. /reset-password lives outside
+  // the /admin matcher below, so the proxy never runs for it.
+  const isAdminLogin =
+    pathname === "/admin/login" || pathname.startsWith("/admin/login/");
 
   const supabaseConfigured =
     env.NEXT_PUBLIC_SUPABASE_URL.length > 0 &&
