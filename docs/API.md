@@ -158,9 +158,11 @@ delete.
 |---|---|---|---|
 | `createProduct(input)` | `ProductInput` | `{ productId, slug }` | Status defaults to `draft` (`is_published` follows status). Postgres errors map to `CONFLICT` (duplicate slug, `23505`), `NOT_FOUND` (missing category, `23503`), `VALIDATION` (`23514`/`22003`/`P0001`) or `INTERNAL`. |
 | `updateProduct(input)` | `UpdateProductInput` (all optional except `productId`) | `{ productId, slug }` | Rejects missing products (`NOT_FOUND`) and soft-deleted products (`CONFLICT`); validates the merged `old_price > price` invariant before writing. |
-| `deleteProduct(productId)` | UUID | `null` | Soft delete: sets `deleted_at`, `status = 'draft'`, `is_published = false`. `NOT_FOUND` when absent. |
+| `deleteProduct(productId)` | UUID | `null` | Soft delete: removes the product's `product-images` bucket objects (service-role storage client), deletes its `product_images` rows, then sets `deleted_at`, `status = 'draft'`, `is_published = false`. `NOT_FOUND` when absent. |
 | `setProductStatus(productId, status)` | UUID + `draft` / `published` | `{ status }` | Rejects soft-deleted products (`CONFLICT`); keeps `is_published` equal to `status = 'published'`. |
 | `toggleFeatured(productId, featured)` | UUID + boolean | `{ featured }` | Rejects soft-deleted products (`CONFLICT`). |
+| `uploadProductImage(productId, file)` | UUID + `File` | `{ success: true; publicUrl }` \| `{ success: false; error }` | Staff-only. Accepts `image/jpeg`, `image/jpg`, `image/png`, `image/webp`, `image/gif`; verifies the MIME type AND the file's magic bytes; max 5 MB. Uploads to the public `product-images` bucket via the service-role storage client at `<productId>/<timestamp>-<sanitized-name>` (`upsert: false`) and inserts the matching `product_images` row (next `sort_order`). On failure the uploaded object is removed so no orphan remains. |
+| `deleteProductImages(urls)` | `string[]` (stored URLs or bare bucket paths) | `{ success: true }` \| `{ success: false; error }` | Staff-only. Extracts each bucket object path from the URL (`.../object/public/product-images/<path>` → `<path>`), removes the objects via the service-role storage client and deletes the matching `product_images` rows. Non-bucket values (e.g. seed `images/*.webp` static paths) skip bucket removal but still lose their rows. |
 
 Product schema constraints: `price`/`old_price` are nullable numeric(14,2)
 (empty string/null = no price; price-on-request), `old_price` must exceed
@@ -170,7 +172,9 @@ availability is `in_stock`, `made_to_order` or `out_of_stock`;
 
 Tag invalidation: product mutations invalidate `products`,
 `admin-products` (and `categories` on create/update/delete); `products` and
-`categories` cache entries both depend on `products`/`categories`.
+`categories` cache entries both depend on `products`/`categories`. Image
+uploads/removals invalidate `products` and `admin-products` (galleries ride
+the product cache scope).
 
 ---
 

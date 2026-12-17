@@ -12,7 +12,7 @@ import {
   type ProductInput,
   type UpdateProductInput,
 } from "./schemas";
-import type { z } from "zod";
+import { z } from "zod";
 
 /**
  * Product mutations (docs/API.md §5). Every action re-checks the staff
@@ -27,19 +27,130 @@ import type { z } from "zod";
 
 const PUBLISHED = "published";
 
+// ---------------------------------------------------------------------------
+// Product image storage (Phase 9.1, docs/API.md §5)
+// ---------------------------------------------------------------------------
+// The `product-images` bucket is PUBLIC (owner-approved 2026-12-18,
+// docs/DATABASE.md §4) so anonymous <img> reads work; storage RLS locks
+// insert/update/delete to is_staff(). Storage operations run through the
+// service-role client (server-only) while product_images rows go through the
+// session client so table RLS stays in force.
+
+const PRODUCT_IMAGES_BUCKET = "product-images";
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB (Phase 9.1 owner decision)
+const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+] as const;
+
+export type UploadProductImageResult =
+  | { success: true; publicUrl: string }
+  | { success: false; error: string };
+
+export type DeleteProductImagesResult =
+  | { success: true }
+  | { success: false; error: string };
+
+/** Magic-byte check (AGENTS.md §8): the declared type must match the bytes. */
+function matchesImageSignature(type: string, bytes: Uint8Array): boolean {
+  switch (type) {
+    case "image/jpeg":
+    case "image/jpg":
+      return (
+        bytes.length >= 3 &&
+        bytes[0] === 0xff &&
+        bytes[1] === 0xd8 &&
+        bytes[2] === 0xff
+      );
+    case "image/png":
+      return (
+        bytes.length >= 8 &&
+        bytes[0] === 0x89 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x4e &&
+        bytes[3] === 0x47 &&
+        bytes[4] === 0x0d &&
+        bytes[5] === 0x0a &&
+        bytes[6] === 0x1a &&
+        bytes[7] === 0x0a
+      );
+    case "image/gif":
+      return (
+        bytes.length >= 6 &&
+        bytes[0] === 0x47 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x38 &&
+        (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+        bytes[5] === 0x61
+      );
+    case "image/webp":
+      return (
+        bytes.length >= 12 &&
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x46 &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45 &&
+        bytes[10] === 0x42 &&
+        bytes[11] === 0x50
+      );
+    default:
+      return false;
+  }
+}
+
+/** Bucket object path: <product_id>/<timestamp>-<sanitized file name>. */
+function safeObjectPath(
+  productId: string,
+  fileName: string,
+  now: number,
+): string {
+  const cleaned = fileName.trim().replace(/\s+/g, "_").replace(/[^\w.\-]/g, "");
+  const base = cleaned.length > 0 ? cleaned : "image";
+  return `${productId}/${now}-${base}`;
+}
+
+/**
+ * Strips a stored image URL down to the bucket object path for
+ * storage.remove(): `.../storage/v1/object/public/product-images/<path>`
+ * (or the authenticated variant) → `<path>`; a bare `<uuid>/<file>` path is
+ * returned as-is. Non-bucket values (e.g. the seed's static `images/*.webp`
+ * paths) return null and are skipped by bucket cleanup.
+ */
+function storagePathFromUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const marker = `/${PRODUCT_IMAGES_BUCKET}/`;
+  const idx = trimmed.indexOf(marker);
+  if (idx !== -1) {
+    const path = (trimmed.slice(idx + marker.length).split("?")[0] ?? "").trim();
+    return path.length > 0 ? path : null;
+  }
+  if (/^[0-9a-fA-F-]{36}\/[^\s/]+$/.test(trimmed)) return trimmed;
+  return null;
+}
+
 export type ProductActionResult = ActionResult<{
   productId: string;
   slug: string;
 }>;
 
 async function loadServerModules() {
-  const [supabase, cache, auth] = await Promise.all([
+  const [supabase, envServer, cache, auth] = await Promise.all([
     import("@/lib/supabase-server"),
+    import("@/lib/env.server"),
     import("@/lib/cache"),
     import("@/server/auth"),
   ]);
   return {
     createSupabaseServerClient: supabase.createSupabaseServerClient,
+    createSupabaseAdminClient: supabase.createSupabaseAdminClient,
+    hasServiceRoleKey: envServer.hasServiceRoleKey,
     invalidateTag: cache.invalidateTag,
     requireStaff: auth.requireStaff,
   };
@@ -206,8 +317,13 @@ export async function updateProduct(
 export async function deleteProduct(
   productId: string,
 ): Promise<ActionResult<null>> {
-  const { requireStaff, createSupabaseServerClient, invalidateTag } =
-    await loadServerModules();
+  const {
+    requireStaff,
+    createSupabaseServerClient,
+    createSupabaseAdminClient,
+    hasServiceRoleKey,
+    invalidateTag,
+  } = await loadServerModules();
 
   const staff = await requireStaff();
   if (!staff.ok) return staff;
@@ -218,6 +334,46 @@ export async function deleteProduct(
   }
 
   const supabase = await createSupabaseServerClient();
+
+  // Storage objects can't join the DB transaction, so the bucket is cleaned
+  // first (Phase 9.1): every object for this product must be gone before the
+  // product is soft-deleted. Non-bucket URLs (the seed's static
+  // `images/*.webp` paths) are skipped here — their rows are removed below
+  // and they have no bucket object to delete.
+  const { data: imageRows } = await supabase
+    .from("product_images")
+    .select("url")
+    .eq("product_id", parsedId.data);
+
+  const paths = Array.from(
+    new Set(
+      (imageRows ?? [])
+        .map((row) => storagePathFromUrl(row.url))
+        .filter((path): path is string => path !== null),
+    ),
+  );
+
+  if (paths.length > 0) {
+    if (!hasServiceRoleKey) {
+      return failure("INTERNAL", "The product could not be deleted.");
+    }
+    const admin = createSupabaseAdminClient();
+    const { error: storageError } = await admin.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .remove(paths);
+    if (storageError) {
+      return failure("INTERNAL", "The product could not be deleted.");
+    }
+  }
+
+  const { error: imageRowsError } = await supabase
+    .from("product_images")
+    .delete()
+    .eq("product_id", parsedId.data);
+  if (imageRowsError) {
+    return failure("INTERNAL", "The product could not be deleted.");
+  }
+
   const { data, error } = await supabase
     .from("products")
     .update({
@@ -237,6 +393,182 @@ export async function deleteProduct(
   invalidateTag("admin-products");
 
   return success(null);
+}
+
+/**
+ * Uploads one image file to the `product-images` bucket and attaches a
+ * `product_images` row so the public gallery picks it up.
+ *
+ * Staff-only. The file must be one of the allowed image types (checked
+ * against BOTH the declared MIME type and the file's magic bytes, AGENTS.md
+ * §8) and at most 5 MB. The object path is
+ * `<productId>/<timestamp>-<sanitized-name>`; the returned publicUrl comes
+ * from getPublicUrl (the bucket is public — docs/DATABASE.md §4).
+ */
+export async function uploadProductImage(
+  productId: string,
+  file: File,
+): Promise<UploadProductImageResult> {
+  const {
+    requireStaff,
+    createSupabaseServerClient,
+    createSupabaseAdminClient,
+    hasServiceRoleKey,
+    invalidateTag,
+  } = await loadServerModules();
+
+  const staff = await requireStaff();
+  if (!staff.ok) return { success: false, error: "Sign in to continue." };
+
+  const parsedId = productIdSchema.safeParse(productId);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid product id." };
+  }
+
+  if (!(file instanceof File)) {
+    return { success: false, error: "Please choose an image file." };
+  }
+  if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    return {
+      success: false,
+      error: "Unsupported image type. Please use JPEG, PNG, WebP or GIF.",
+    };
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return {
+      success: false,
+      error: "The image is too large. Maximum size is 5 MB.",
+    };
+  }
+
+  const buffer = await file.arrayBuffer();
+  if (!matchesImageSignature(file.type, new Uint8Array(buffer.slice(0, 12)))) {
+    return {
+      success: false,
+      error: "The file contents do not match the declared image type.",
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: product } = await supabase
+    .from("products")
+    .select("id")
+    .eq("id", parsedId.data)
+    .maybeSingle();
+  if (!product) return { success: false, error: "Product not found." };
+
+  if (!hasServiceRoleKey) {
+    return { success: false, error: "Image storage is not configured." };
+  }
+  const admin = createSupabaseAdminClient();
+
+  const path = safeObjectPath(parsedId.data, file.name, Date.now());
+  const { error: uploadError } = await admin.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .upload(path, buffer, { contentType: file.type, upsert: false });
+  if (uploadError) {
+    return { success: false, error: uploadError.message };
+  }
+
+  const { data: urlData } = admin.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .getPublicUrl(path);
+  const publicUrl = urlData?.publicUrl;
+  if (!publicUrl) {
+    await admin.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+    return { success: false, error: "The uploaded image URL could not be built." };
+  }
+
+  // Attach the gallery row so catalogue queries return this image. The next
+  // sort_order continues the product's existing gallery.
+  const { data: lastRow } = await supabase
+    .from("product_images")
+    .select("sort_order")
+    .eq("product_id", parsedId.data)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const nextSortOrder = (lastRow?.sort_order ?? -1) + 1;
+
+  const { error: insertError } = await supabase
+    .from("product_images")
+    .insert({
+      product_id: parsedId.data,
+      url: publicUrl,
+      sort_order: nextSortOrder,
+    });
+  if (insertError) {
+    await admin.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+    return { success: false, error: "The image could not be attached to the product." };
+  }
+
+  invalidateTag("products");
+  invalidateTag("admin-products");
+
+  return { success: true, publicUrl };
+}
+
+/**
+ * Removes images from the `product-images` bucket and deletes their
+ * `product_images` rows. Accepts stored URLs (public or authenticated) or
+ * bare bucket paths; non-bucket values (e.g. the seed's static paths) skip
+ * bucket removal but still lose their rows. Staff-only.
+ */
+export async function deleteProductImages(
+  urls: string[],
+): Promise<DeleteProductImagesResult> {
+  const {
+    requireStaff,
+    createSupabaseServerClient,
+    createSupabaseAdminClient,
+    hasServiceRoleKey,
+    invalidateTag,
+  } = await loadServerModules();
+
+  const staff = await requireStaff();
+  if (!staff.ok) return { success: false, error: "Sign in to continue." };
+
+  const parsed = z
+    .array(z.string().trim().min(1).max(500))
+    .safeParse(urls);
+  if (!parsed.success) {
+    return { success: false, error: "Invalid image list." };
+  }
+
+  const paths = Array.from(
+    new Set(
+      parsed.data
+        .map((url) => storagePathFromUrl(url))
+        .filter((path): path is string => path !== null),
+    ),
+  );
+
+  if (paths.length > 0) {
+    if (!hasServiceRoleKey) {
+      return { success: false, error: "Image storage is not configured." };
+    }
+    const admin = createSupabaseAdminClient();
+    const { error: removeError } = await admin.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .remove(paths);
+    if (removeError) {
+      return { success: false, error: removeError.message };
+    }
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error: rowError } = await supabase
+    .from("product_images")
+    .delete()
+    .in("url", parsed.data);
+  if (rowError) {
+    return { success: false, error: "The image rows could not be removed." };
+  }
+
+  invalidateTag("products");
+  invalidateTag("admin-products");
+
+  return { success: true };
 }
 
 export async function setProductStatus(

@@ -351,15 +351,27 @@ Rules:
 
 | Bucket | Public | Size limit | MIME types | Purpose |
 |---|---|---|---|---|
-| `product-images` | yes (read) | 8 MB | `image/jpeg`, `image/png`, `image/webp` | Product cards and galleries |
+| `product-images` | yes (read) | 5 MB | `image/jpeg`, `image/jpg`, `image/png`, `image/webp`, `image/gif` | Product cards and galleries |
 
-Policies on `storage.objects`:
+Created by migration `20261218000000_create_product_images_bucket.sql`
+(applied live via Supabase MCP 2026-12-18). Public on purpose — anonymous
+`<img>` reads need `/storage/v1/object/public`, which Supabase only serves
+for public buckets; writes are RLS-locked (owner-approved decision recorded
+in `docs/TASKS.md` Phase 9.1).
 
-- `select` for `anon` and `authenticated` where `bucket_id = 'product-images'`.
-- `insert`, `update`, `delete` only for `authenticated` where `public.is_staff()` is true and `bucket_id = 'product-images'`.
+Policies on `storage.objects` (all scoped to `bucket_id = 'product-images'`):
+
+- `product_images_select_public`: `select` for `anon` and `authenticated`.
+- `product_images_insert_staff`: `insert` for `authenticated` where `public.is_staff()`.
+- `product_images_update_staff`: `update` for `authenticated` where `public.is_staff()`.
+- `product_images_delete_staff`: `delete` for `authenticated` where `public.is_staff()`.
 - No private bucket is needed; the catalogue collects no customer files.
 
-Object paths: `products/<product_id>/<uuid>.<ext>`. The database stores only the path (`product_images.storage_path`); the app builds the public URL.
+Object paths: `<product_id>/<timestamp>-<sanitized-file-name>` (Phase 9.1
+upload action; the earlier `products/<product_id>/<uuid>.<ext>` proposal was
+superseded). `public.product_images.url` stores the built public URL
+(the live table has `url`, not `storage_path`); the app builds URLs via
+`getPublicUrl()` at upload time.
 
 ---
 
