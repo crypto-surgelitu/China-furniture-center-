@@ -1,4 +1,6 @@
-import { FadeRise } from "@/components/home/fade-rise";
+import Link from "next/link";
+
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ProductCard } from "@/components/shared/ProductCard";
 import { normalizePublicImagePath } from "@/lib/utils";
 import type { Product } from "@/features/products/types";
@@ -13,6 +15,12 @@ import type { Product } from "@/features/products/types";
  * passes it in `products`; each card renders real data with a "Read more"
  * link. Without data (unconfigured env / empty table) the grid keeps the
  * previous static placeholder pieces, so the screen never breaks.
+ *
+ * Phase 12c (empty-state guard): a real empty array renders the shared
+ * branded EmptyState ("No pieces in this category yet" + "Back to all
+ * furniture" link) inside the section band instead of an empty grid under a
+ * lone "0 pieces" toolbar — never a white void. Used by /collections,
+ * /collections/[category] and any other caller passing [].
  */
 
 type CataloguePiece = {
@@ -105,37 +113,37 @@ export function ProductGrid({ products }: { products?: Product[] }) {
     <section aria-label="Catalogue products" className="bg-secondary">
       {/* Phase 7 (performance): grid items render statically with a plain CSS
           transition instead of one Framer Motion island per card (the large
-          shop grid can hold 50 rows); section-level entrances keep FadeRise. */}
+          shop grid can hold 50 rows); the empty-state panel keeps FadeRise. */}
       <div className="mx-auto max-w-content px-6 pt-12 md:pt-16">
-        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {products === undefined
-            ? pieces.map((piece) => (
-                <li key={piece.image}>
-                  <div className="h-full transition-all duration-300">
-                    <ProductCard
-                      image={piece.image}
-                      alt={piece.alt}
-                      category={piece.category}
-                      sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-                      offer={piece.offer}
-                      titleAs="h2"
-                    />
-                  </div>
-                </li>
-              ))
-            : products.length === 0
-              ? (
-                  <li className="col-span-full border border-border bg-background p-8 text-center md:col-span-2 lg:col-span-3">
-                    <FadeRise>
-                      <p className="font-heading text-2xl text-foreground">
-                        No pieces to show yet
-                      </p>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        New pieces are added regularly. Please check back soon.
-                      </p>
-                    </FadeRise>
+        {products !== undefined && products.length === 0 ? (
+          /* Phase 12c: real empty catalogue — a branded message inside the
+              band (mirrors the /search no-results panel), never an empty
+              grid under a lone "0 pieces" toolbar. */
+          <EmptyState title="No pieces in this category yet">
+            <Link
+              href="/collections"
+              className="inline-flex min-h-11 items-center justify-center font-body text-label-sm font-medium uppercase tracking-label text-foreground transition-colors duration-200 hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Back to all furniture
+            </Link>
+          </EmptyState>
+        ) : (
+          <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {products === undefined
+              ? pieces.map((piece) => (
+                  <li key={piece.image}>
+                    <div className="h-full transition-all duration-300">
+                      <ProductCard
+                        image={piece.image}
+                        alt={piece.alt}
+                        category={piece.category}
+                        sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+                        offer={piece.offer}
+                        titleAs="h2"
+                      />
+                    </div>
                   </li>
-                )
+                ))
               : products.map((product) => {
                   const image = normalizePublicImagePath(
                     product.images[0] ?? product.imageUrl ?? "",
@@ -159,7 +167,8 @@ export function ProductGrid({ products }: { products?: Product[] }) {
                     </li>
                   );
                 })}
-        </ul>
+          </ul>
+        )}
       </div>
     </section>
   );

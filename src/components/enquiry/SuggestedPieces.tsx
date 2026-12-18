@@ -1,4 +1,5 @@
 import { FadeRise } from "@/components/home/fade-rise";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ProductCard } from "@/components/shared/ProductCard";
 import { getProducts } from "@/features/products/queries";
 import { hasSupabase } from "@/lib/env";
@@ -48,14 +49,12 @@ export async function SuggestedPieces() {
             Suggested pieces
           </h2>
           {products !== null && products.length === 0 ? (
-            <div className="border border-border bg-background p-8 text-center">
-              <p className="font-heading text-2xl text-foreground">
-                No pieces to show yet
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                New pieces are added regularly. Please check back soon.
-              </p>
-            </div>
+            /* Phase 12c: shared branded empty state — copy unchanged from the
+                previous inline panel (title + taupe subtext, hairline box). */
+            <EmptyState
+              title="No pieces to show yet"
+              description="New pieces are added regularly. Please check back soon."
+            />
           ) : (
             <ul className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {(products ?? suggestedFallback).map((piece) =>

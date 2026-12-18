@@ -2,10 +2,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { FadeRise } from "@/components/home/fade-rise";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ProductCard } from "@/components/shared/ProductCard";
+import { buttonVariants } from "@/components/ui/button";
 import { getFeaturedProducts } from "@/features/products/queries";
 import { hasSupabase } from "@/lib/env";
-import { normalizePublicImagePath } from "@/lib/utils";
+import { cn, normalizePublicImagePath } from "@/lib/utils";
 
 /**
  * Home featured pieces — rebuilt to the Stitch Home export (screen
@@ -18,8 +20,13 @@ import { normalizePublicImagePath } from "@/lib/utils";
  * Phase 3.2 (owner wiring): the section reads the published FEATURED catalogue
  * pieces (getFeaturedProducts — DESIGN.md §8, max 6–8) and renders real
  * names/prices/categories with "Read more" links. When the catalogue is
- * unavailable (no Supabase env, empty table), it falls back to the previous
- * static placeholder pieces so the screen never breaks.
+ * unavailable (no Supabase env), it falls back to the previous static
+ * placeholder pieces so the screen never breaks.
+ *
+ * Phase 12c (empty-state guard): a configured catalogue with no featured rows
+ * renders the shared branded EmptyState (eyebrow + serif heading + taupe
+ * subtext + brand-red link to /collections) INSIDE the section band, so the
+ * band and its hairline rule hold the page rhythm — never a white void.
  *
  * Motion (Phase 5.1 kept): header reveals first, cards stagger 80ms per beat.
  */
@@ -84,42 +91,32 @@ export async function FeaturedPieces() {
             </Link>
           </div>
         </FadeRise>
-        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {hasCatalogue
-            ? products.map((product) => {
-                const image = normalizePublicImagePath(
-                  product.images[0] ?? product.imageUrl ?? "",
-                );
-                return (
-                  <li key={product.id}>
-                    <div className="h-full transition-all duration-300">
-                      <ProductCard
-                        image={image}
-                        alt={product.name}
-                        category={product.categoryName ?? "Home Furniture"}
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                        offer={product.oldPrice !== null}
-                        titleAs="h3"
-                        name={product.name}
-                        price={product.price}
-                        oldPrice={product.oldPrice}
-                        href={`/products/${product.slug}`}
-                      />
-                    </div>
-                  </li>
-                );
-              })
-            : hasSupabase
-              ? (
-                  <li className="col-span-full border border-border bg-background p-8 text-center md:col-span-2 lg:col-span-3">
-                    <p className="font-heading text-headline-sm text-foreground">
-                      Featured pieces coming soon
-                    </p>
-                    <p className="mt-2 font-body text-body-md text-taupe">
-                      Explore the full collection in the meantime.
-                    </p>
-                  </li>
-                )
+        {hasCatalogue || !hasSupabase ? (
+          <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {hasCatalogue
+              ? products.map((product) => {
+                  const image = normalizePublicImagePath(
+                    product.images[0] ?? product.imageUrl ?? "",
+                  );
+                  return (
+                    <li key={product.id}>
+                      <div className="h-full transition-all duration-300">
+                        <ProductCard
+                          image={image}
+                          alt={product.name}
+                          category={product.categoryName ?? "Home Furniture"}
+                          sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                          offer={product.oldPrice !== null}
+                          titleAs="h3"
+                          name={product.name}
+                          price={product.price}
+                          oldPrice={product.oldPrice}
+                          href={`/products/${product.slug}`}
+                        />
+                      </div>
+                    </li>
+                  );
+                })
               : fallbackPieces.map((piece) => (
                   <li key={piece.image}>
                     <div className="h-full transition-all duration-300">
@@ -133,7 +130,30 @@ export async function FeaturedPieces() {
                     </div>
                   </li>
                 ))}
-        </ul>
+          </ul>
+        ) : (
+          /* Phase 12c: configured catalogue with no featured rows yet — a
+              branded, centred message inside the band (never a white void). */
+          <EmptyState
+            eyebrow="Curated"
+            title="No featured pieces yet"
+            description="Our latest collection is coming soon — browse all furniture."
+          >
+            <Link
+              href="/collections"
+              className={cn(
+                buttonVariants(),
+                // text-xs (not the custom text-label-md token): tailwind-merge
+                // misclassifies text-label-md as a colour class and strips
+                // text-primary-foreground, leaving charcoal text on the red
+                // button (2.2:1). text-xs keeps the white label at 12px.
+                "min-h-11 px-7 font-body text-xs font-medium uppercase tracking-label",
+              )}
+            >
+              Explore the collection
+            </Link>
+          </EmptyState>
+        )}
       </div>
     </section>
   );
