@@ -50,10 +50,9 @@ export async function generateMetadata({
 
 export const instant = false;
 
-export async function generateStaticParams() {
-  const categories = await getCategories();
-  return categories.map((category) => ({ category: category.slug }));
-}
+// No generateStaticParams: the Vercel build container sees 0 DB rows, and
+// Cache Components crashes when a params function returns no results —
+// category slugs resolve on demand instead (Phase 13b).
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { category } = await params;

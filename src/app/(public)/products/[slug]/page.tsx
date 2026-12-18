@@ -12,7 +12,6 @@ import { normalizePublicImagePath } from "@/lib/utils";
 import { getSiteSettings } from "@/features/settings/queries";
 import {
   getProductBySlug,
-  listPublishedSlugs,
   listRelatedProducts,
 } from "@/features/products/queries";
 
@@ -51,13 +50,10 @@ export async function generateMetadata({
 // The segment opts into the documented blocking mode (instant = false) so
 // unknown slugs render per request (Next 16 cacheComponents; the shared
 // Navbar's usePathname cannot freeze in the fallback shell — docs/TASKS.md
-// §7). generateStaticParams lists the published catalogue slugs.
+// §7). No generateStaticParams: the Vercel build container sees 0 DB rows,
+// and Cache Components crashes when a params function returns no results —
+// every slug now resolves on demand (Phase 13b).
 export const instant = false;
-
-export async function generateStaticParams() {
-  const slugs = await listPublishedSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
