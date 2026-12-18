@@ -201,12 +201,12 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-5">
-          {/* Phase 5.3d owner directive: the search control is a functional
-              link to the Collections catalogue (search-by-browsing until a
-              real search exists; the Stitch export defines no modal). 44px
-              target, centred with the nav items, subtle brand-red hover. */}
+          {/* Phase 9.5b: the search control opens the dedicated /search
+              screen (server-rendered from searchProducts), which owns the
+              auto-focused query field — no modal, per the Stitch export.
+              44px target, centred with the nav items, subtle brand-red hover. */}
           <Link
-            href="/collections"
+            href="/search"
             aria-label="Search the catalogue"
             className="flex min-h-11 min-w-11 items-center justify-center text-foreground transition-colors duration-300 hover:text-brand-red"
           >
