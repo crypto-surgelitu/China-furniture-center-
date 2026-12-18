@@ -178,6 +178,24 @@ the product cache scope).
 
 ---
 
+## 4.1 Staff category actions (`src/features/categories/actions.ts`)
+
+All actions call `requireStaff()` first, validate with the Zod schemas in
+`src/features/categories/schemas.ts`, write through the session client (RLS
+backstop: `categories_staff_*` and `products_staff_update`), and return the
+shared `ActionResult`.
+
+| Action | Input | Result | Notes |
+|---|---|---|---|
+| `createCategory(input)` | `CategoryInput` (name, slug, optional `parentId`, description, sortOrder) | `{ categoryId }` | `parentId` creates a sub-category; the DB allows two levels (`prevent_category_cycle()`, `categories_parent_id_fkey`). Duplicate slug → `CONFLICT` (`23505`), missing parent → `NOT_FOUND` (`23503`). Invalidates `categories`. |
+| `updateCategory(id, data)` | UUID + `Partial<CategoryInput>` | `{ categoryId }` | Rename / re-slug / re-parent / reorder. Same Postgres error mapping. Invalidates `categories`. |
+| `deleteCategory(id, moveToCategoryId?)` | UUID + optional UUID | `{ categoryId }` | Hard delete (no soft-delete column). Refuses while direct sub-categories exist (`CONFLICT`). Counts every product referencing the category (soft-deleted rows included, because the FKs still point at them). Products > 0 and no target → `CONFLICT` with "This category has products. Please select a category to move them to."; with a target, products move first (`category_id` + `sub_category_id = null` for top-level → top-level; `sub_category_id` for sub → sibling sub-category of the same parent), then the row is deleted. If the delete step fails, the moved products are restored. Invalidates `categories`, `products`, `admin-products`. |
+
+The move + delete pair cannot share a database transaction through PostgREST
+without an RPC/migration; the compensating restore is the safety net.
+
+---
+
 ## 5. Staff enquiry actions (`src/features/enquiries/actions.ts`)
 
 #### `updateEnquiryStatus(enquiryId, status)`
@@ -250,7 +268,7 @@ Public catalogue reads use the publishable client and are cached with
 
 | Module | Exports | Notes |
 |---|---|---|
-| `src/features/categories/queries.ts` | `getCategories()` → `Category[]`; `listCategoriesWithChildren()` → `CategoryTree[]` | Order by `sort_order`; cache tag `categories`; two levels max (top-level + children). |
+| `src/features/categories/queries.ts` | `getCategories()` → `Category[]`; `listCategoriesWithChildren()` → `CategoryTree[]`; `getCategoryUsage()` → `Record<string, CategoryUsage>` | Order by `sort_order`; cache tag `categories`; two levels max (top-level + children). `getCategoryUsage()` is staff-only (re-checks `requireStaff()`, session client + RLS, uncached): per-category `productCount` (soft-deleted products included) and `childCount`, used by the delete confirmation. |
 | `src/features/products/queries.ts` | `getProducts(options?: { categorySlug?: string; featured?: boolean; limit?: number })` → `Product[]`; `getProductBySlug(slug)` → `Product | null`; `getFeaturedProducts(limit = 6)`; `listRelatedProducts(categoryId, excludeId, limit = 4)`; `getProductNames()`; `listPublishedSlugs()`; `getAdminProducts()` → `Product[]`; `getAdminProduct(productId)` → `Product | null` | Limit 1–50 (default 50) for `getProducts`; related limit 1–12; cache tags `products` and `categories`. `getProductNames()` feeds the Contact form dropdown; `listPublishedSlugs()` feeds `generateStaticParams`. `getAdminProducts()` / `getAdminProduct()` are staff-only (re-check `requireStaff()`, session client + RLS): drafts included, soft-deleted rows excluded, uncached. The admin dashboard Total products and Drafts counts derive from `getAdminProducts()` (Published stays `listPublishedSlugs().length`). |
 | `src/features/enquiries/queries.ts` | `listAdminEnquiries(options: { status?: EnquiryStatus; limit?: number })` → `AdminEnquiry[]` | Staff-only: re-checks `requireStaff()` itself, reads under the session client (RLS backstop), newest first, Zod-validates every row, returns `[]` on refusal/failure. |
 | `src/features/settings/queries.ts` | `getSiteSettings()` → `SiteSettings | null` | Public read of `site_settings` row `id = 1`; cache tag `settings`; returns `null` when unconfigured/unreadable so the UI falls back to `src/config/site.ts`. |

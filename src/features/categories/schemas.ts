@@ -35,3 +35,15 @@ export const categoryInputSchema = z.object({
 });
 
 export type CategoryInput = z.infer<typeof categoryInputSchema>;
+
+/**
+ * Delete contract (Phase 9.6a). `moveToCategoryId` is required by the action
+ * only when the category still holds products; the action decides based on a
+ * live count, never on the client's word.
+ */
+export const categoryDeleteSchema = z.object({
+  id: z.uuid(),
+  moveToCategoryId: z.uuid().optional(),
+});
+
+export type CategoryDeleteInput = z.infer<typeof categoryDeleteSchema>;

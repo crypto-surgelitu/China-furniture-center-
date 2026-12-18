@@ -10,7 +10,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { CategoriesHierarchy } from "@/components/admin/categories-hierarchy";
 import { CategoryAddForm } from "@/components/admin/category-add-form";
 import { buttonVariants } from "@/components/ui/button";
-import { getCategories } from "@/features/categories/queries";
+import { getCategories, getCategoryUsage } from "@/features/categories/queries";
 import type { CategoryTree } from "@/features/categories/types";
 import { requireStaff } from "@/server/auth";
 
@@ -56,7 +56,10 @@ async function CategoriesData() {
   const staff = await requireStaff();
   if (!staff.ok) redirect("/admin/login");
 
-  const categories = await getCategories();
+  const [categories, usage] = await Promise.all([
+    getCategories(),
+    getCategoryUsage(),
+  ]);
   const groups: CategoryTree[] = categories
     .filter((category) => category.parentId === null)
     .map((category) => ({
@@ -88,7 +91,7 @@ async function CategoriesData() {
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <CategoriesHierarchy groups={groups} />
+          <CategoriesHierarchy groups={groups} usage={usage} />
         </div>
         <div className="lg:col-span-4">
           <CategoryAddForm
