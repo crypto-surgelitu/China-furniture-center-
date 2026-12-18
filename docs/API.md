@@ -206,6 +206,21 @@ without an RPC/migration; the compensating restore is the safety net.
 - `NOT_FOUND` when no row matches; the DB trigger writes the attributed audit
   row inside the same transaction. Invalidates `admin-enquiries`.
 
+#### `deleteEnquiry(id)`
+
+- **Result:** `{ success: true } | { success: false; error: string }`
+  (`DeleteEnquiryResult`).
+- Calls `requireStaff()`; Zod `z.uuid()` validates `id`; deletes the row via the
+  **session client** (`createSupabaseServerClient`), never the service role —
+  `enquiries_staff_delete` RLS (`is_staff()`) + the DELETE table grant are the
+  backstop. `.select("id")` confirms a row was actually removed.
+- Returns `{ success: false, error: "Invalid enquiry." }` on a bad id,
+  `"The enquiry could not be deleted."` on a DB/RLS refusal, `"Enquiry not
+  found."` when nothing matched. Only a confirmed delete returns success and
+  invalidates `admin-enquiries` + `enquiries`.
+- Public `submitEnquiry` / `insert_enquiry()` untouched (the only inbound path;
+  there is no admin create action).
+
 #### `getEnquiries()`
 
 - **Result:** `ActionResult<AdminEnquiry[]>`.

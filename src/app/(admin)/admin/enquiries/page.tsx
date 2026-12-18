@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Plus } from "lucide-react";
 import { z } from "zod";
 
 import { AdminCard } from "@/components/admin/admin-card";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EnquiriesTable } from "@/components/admin/enquiries-table";
 import { EnquiryDetailPanel } from "@/components/admin/enquiry-detail-panel";
-import { buttonVariants } from "@/components/ui/button";
 import { getEnquiries } from "@/features/enquiries/actions";
 import { getProductNames } from "@/features/products/queries";
 import { requireStaff } from "@/server/auth";
@@ -18,12 +16,11 @@ import { requireStaff } from "@/server/auth";
  * Admin Enquiries (DESIGN.md §9 screen 12, Phase 3.10). requireStaff() is the
  * real gate (AGENTS.md §8) — `getEnquiries()` re-checks it and returns
  * `ActionResult<AdminEnquiry[]>`. The list is wired LIVE; the status select
- * (rows + detail panel) is wired to `updateEnquiryStatus()`. Known gaps
- * (docs/TASKS.md §6): "Delete" is disabled — no delete contract exists and
- * enquiries are never hard-deleted by design (AGENTS.md §8); "+ Add enquiry"
- * is disabled — enquiries arrive through the public form only. The `?view=`
- * query parameter selects the detail panel and is validated with Zod at the
- * boundary (AGENTS.md §7); all PII renders server-side only.
+ * (rows + detail panel) is wired to `updateEnquiryStatus()` and row deletion
+ * to the staff-only `deleteEnquiry()` (Phase 9.6c). Enquiries are inbound
+ * only from the public form — there is no admin create button or action. The
+ * `?view=` query parameter selects the detail panel and is validated with Zod
+ * at the boundary (AGENTS.md §7); all PII renders server-side only.
  *
  * Render shape follows the Phase 3.6 admin convention: `await connection()` +
  * the data subtree behind Suspense.
@@ -81,20 +78,10 @@ async function EnquiriesData({
 
   return (
     <>
-      <div className="flex flex-col gap-4 border-b border-hairline pb-8 sm:flex-row sm:items-center sm:justify-between">
+      <div className="border-b border-hairline pb-8">
         <h1 className="font-heading text-3xl tracking-tight text-charcoal">
           Enquiries
         </h1>
-        <button
-          type="button"
-          disabled
-          className={buttonVariants({
-            className: "min-h-11 px-5 py-2.5 tracking-label",
-          })}
-        >
-          <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
-          + Add enquiry
-        </button>
       </div>
 
       {result.ok ? null : (

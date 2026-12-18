@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Mail } from "lucide-react";
 
 import { AdminCard } from "@/components/admin/admin-card";
+import { EnquiryDeleteButton } from "@/components/admin/enquiry-delete-button";
 import { EnquiryRow } from "@/components/admin/enquiry-row";
 import { EnquiryStatusSelect } from "@/components/admin/enquiry-status-select";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,14 +14,14 @@ import type { AdminEnquiry } from "@/features/enquiries/types";
  * rendered as plain React text children — enquiry messages are
  * user-generated content and must NEVER pass through
  * dangerouslySetInnerHTML (owner brief, Phase 3.10). The status select per
- * row calls the live `updateEnquiryStatus()`; "Delete" is rendered DISABLED —
- * no delete contract exists and enquiries are never hard-deleted by design
- * (AGENTS.md §8) — flagged NEEDS-BACKEND in docs/TASKS.md §6. Selection has
- * two equivalent paths (Phase 9.6b): the whole row is clickable through the
- * `EnquiryRow` wrapper (mouse convenience — it pushes `?view=<id>`), and the
- * "View" link stays the keyboard affordance; both resolve server-side, so no
- * PII enters the client bundle. The table scrolls inside its own container
- * below lg (DESIGN.md §10).
+ * row calls the live `updateEnquiryStatus()`; "Delete" opens the confirm
+ * dialog from `EnquiryDeleteButton` (Phase 9.6c, staff-only `deleteEnquiry`
+ * with the RLS DELETE policy as backstop). Selection has two equivalent
+ * paths (Phase 9.6b): the whole row is clickable through the `EnquiryRow`
+ * wrapper (mouse convenience — it pushes `?view=<id>`), and the "View" link
+ * stays the keyboard affordance; both resolve server-side, so no PII enters
+ * the client bundle. The table scrolls inside its own container below lg
+ * (DESIGN.md §10).
  */
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -143,17 +144,7 @@ export function EnquiriesTable({
                           >
                             View
                           </Link>
-                          <button
-                            type="button"
-                            disabled
-                            className={buttonVariants({
-                              variant: "outline",
-                              className:
-                                "min-h-11 border-brand-red px-4 text-brand-red disabled:pointer-events-none disabled:opacity-50",
-                            })}
-                          >
-                            Delete
-                          </button>
+                          <EnquiryDeleteButton enquiryId={enquiry.id} />
                         </div>
                       </td>
                     </EnquiryRow>

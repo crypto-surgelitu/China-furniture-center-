@@ -61,7 +61,7 @@ Phase-2 proposals (not yet applied): `categories.parent_id` (sub-categories), `p
 - Primary keys are `uuid` with `gen_random_uuid()`. Every table has `created_at` and `updated_at` (`timestamptz`, UTC); `updated_at` is maintained by one trigger function.
 - Foreign keys declare an explicit `on delete` behaviour. Every foreign key and every filter/sort column has an index.
 - Money is `numeric(14,2)`, never floating point. Prices are in Kenyan shillings (`KES`) and displayed as `KSh`.
-- Products are **soft-deleted** so enquiries and audit history keep a valid reference. Categories may be deleted only when they have no children and no products; enquiries are never hard-deleted.
+- Products are **soft-deleted** so enquiries and audit history keep a valid reference. Categories may be deleted only when they have no children and no products. Enquiries are deleted only by staff through the admin inbox (owner directive, Phase 9.6c: spam purge), guarded by the `enquiries_staff_delete` policy; data-erasure requests still go through the documented owner process.
 - Sensitive changes are written to `audit_log` in the same transaction as the change.
 - Public visitors read only published products and categories, read public site settings, and insert an enquiry. Everything else is staff-only.
 
@@ -233,15 +233,16 @@ Rules:
 
 - Insert is allowed only through the validated server action; there is no anonymous `select`.
 - Status moves New → Contacted → Closed. Closed enquiries can be reopened by staff with an audit note.
-- Enquiries are never hard-deleted. A data-erasure request is handled by the documented owner process after the legal retention check; it is not a UI delete button.
+- Enquiries are inbound-only (public form); there is no admin create path.
+- Staff can hard-delete an enquiry from the admin inbox to purge spam (Phase 9.6c, owner directive; migration `20261218010000_add_enquiries_staff_delete`). Deletion is `DELETE`-granted to `authenticated` and gated by the `enquiries_staff_delete` policy (`is_staff()`). A data-erasure request outside the inbox is still handled by the documented owner process after the legal retention check.
 - Do not store IP addresses, user agents or raw request headers.
 
 RLS:
 
 - `anon`, `authenticated`: `insert` only, with a `with check` that the row is `status = 'new'` and the required fields are present. **Live since Phase 3.2:** direct table insert is revoked (`42501`); the only write path is the `insert_enquiry()` security-definer RPC (§1c).
-- Staff: `select` and `update`.
+- Staff: `select`, `update` and `delete` (`enquiries_staff_select`, `enquiries_staff_update`, `enquiries_staff_delete` — all `to authenticated` with `is_staff()`).
 - No anonymous `select`, `update` or `delete`.
-- Staff `delete` denied.
+- Staff `delete` allowed since Phase 9.6c (`20261218010000_add_enquiries_staff_delete`: policy + `grant delete … to authenticated`); non-staff authenticated users are denied by the policy.
 
 ### 3.5 `admin_users`
 
@@ -384,7 +385,7 @@ superseded). `public.product_images.url` stores the built public URL
 | `categories` | select (all rows) | select; insert/update/delete when `is_staff()` |
 | `products` | select published, not deleted (via `status = 'published'`) | select published, not deleted + all rows when `is_staff()`; insert/update when `is_staff()` (no delete — soft delete only) |
 | `product_images` | select for published, non-deleted products (via joined `status`) | select; all writes when `is_staff()` |
-| `enquiries` | no direct table access; insert only via the `insert_enquiry()` RPC (status forced `'new'`, boundary checks, published-product check, rate-limited, redacted audit) — direct INSERT privilege revoked | select/update when `is_staff()` |
+| `enquiries` | no direct table access; insert only via the `insert_enquiry()` RPC (status forced `'new'`, boundary checks, published-product check, rate-limited, redacted audit) — direct INSERT privilege revoked | select/update/delete when `is_staff()` |
 | `admin_users` | none | select when `is_staff()` |
 | `site_settings` | select | update when `is_staff()` (no INSERT/DELETE grants — the single row is update-only) |
 | `audit_log` | none | select when `is_staff()` (writes via redacting trigger backstop only) |
@@ -472,5 +473,6 @@ Pagination is server-side with `limit` and an offset or cursor. The public grid 
 | 2026-12-15 | `20261216020000_phase3_insert_enquiry_rpc` | Yes — Supabase MCP `apply_migration` | `insert_enquiry()` security-definer RPC: anon has no SELECT grant on enquiries (so `insert().select()` fails — found by the Phase 3.2 MCP tests), the RPC inserts + writes the redacted audit row + returns the id in one transaction; re-checks boundaries, forces status 'new', verifies a published product reference; the rate-limit trigger still fires. Execute: anon + authenticated. Verified via MCP as anon (P0001 rejections, redacted audit, rate limit, webhook status transition, cleanup). |
 | 2026-12-15 | `20261216030000_phase3_audit_remediation` | Yes — Supabase MCP `apply_migration` (remote version `20261215151103`) | Phase 3.2 backend-auditor remediation (owner fix threshold): dropped `enquiries_public_insert` policy and revoked enquiries INSERT from `anon`/`authenticated` (direct insert now `42501`; `insert_enquiry()` is the only public write path); `audit_enquiry_status_changes` trigger (attributed, status-only audit rows for staff status changes); category DB constraints (`categories_name_length_check`, `categories_slug_format_check`, `categories_description_length_check`). Verified via MCP: direct anon insert → 42501; RPC insert → uuid; staff status update → audit row with actor; bad category data → 23514. |
 | 2026-12-15 | `20261216040000_phase3_rate_limit_dual_key` | Yes — Supabase MCP `apply_migration` (remote version `20261215155311`) | Phase 3.2 security-risk-assessor remediation (owner fix threshold: CRITICAL/HIGH/MEDIUM fixed in-session): **C-1** dual-key enquiry rate limit — `check_enquiry_rate_limit()` now counts the canonical phone key AND the normalised email key (each advisory-locked; exceeding either rejects) + `enquiries_email_key_created_idx`; **M-2** `record_enquiry_event()` existence check for every event and `enquiry.status` removed from the allowlist. Verified via MCP (all rolled back): same email + 6 different phones → 6th `P0001`; same phone + 6 different emails → 6th `P0001`; 6 distinct contacts → accepted; anon RPC path same email 6 phones → 6th `P0001`; orphan audit with null status → `Enquiry not found`; `enquiry.status` action → `Unknown enquiry event`; happy path delivered → `email_status='delivered'` + audit row. |
+| 2026-12-18 | `20261218010000_add_enquiries_staff_delete` | Yes — Supabase MCP `apply_migration` (`add_enquiries_staff_delete`) | Phase 9.6c: policy-only schema change — `enquiries_staff_delete` FOR DELETE TO authenticated USING `public.is_staff()` (mirrors `enquiries_staff_update`) + `grant delete on public.enquiries to authenticated` (the default grants revocation left authenticated without DELETE, which would have raised `42501` before RLS ran). Verified live via MCP: `pg_policies` lists the DELETE policy; `has_table_privilege('authenticated','public.enquiries','DELETE') = true`, `anon = false`. |
 
 Update this table in the same change that adds a migration. Never mark a migration applied without checking the project.

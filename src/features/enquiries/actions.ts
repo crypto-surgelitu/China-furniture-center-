@@ -11,8 +11,9 @@ import {
 import type { AdminEnquiry } from "./types";
 
 /**
- * Public enquiry submission + staff status updates + the staff enquiry list
- * (docs/API.md §3/§7).
+ * Public enquiry submission + staff status updates + staff delete + the staff
+ * enquiry list (docs/API.md §3/§5/§7). Enquiries are created only by
+ * submitEnquiry — there is no admin create action.
  *
  * submitEnquiry is the only anonymous write surface:
  * 1. Zod validation (the DB checks are the backstop),
@@ -230,4 +231,56 @@ export async function getEnquiries(): Promise<GetEnquiriesResult> {
   if (!staff.ok) return staff;
 
   return success(await listAdminEnquiries({}));
+}
+
+export type DeleteEnquiryResult =
+  | { success: true }
+  | { success: false; error: string };
+
+/**
+ * Staff-only enquiry deletion (Phase 9.6c) — purge spam from the inbox.
+ *
+ * Runs through the session client so RLS is the backstop:
+ * `enquiries_staff_delete` (FOR DELETE TO authenticated USING is_staff()) plus
+ * the matching table grant. The service-role client is never used. Deleting is
+ * confined to this admin action; `submitEnquiry` and the insert_enquiry RPC
+ * remain the only inbound path.
+ *
+ * Returns `{ success: true }` only when a row was actually deleted — a
+ * missing row or an RLS/privilege refusal returns an error, never success.
+ */
+export async function deleteEnquiry(id: string): Promise<DeleteEnquiryResult> {
+  const { requireStaff, createSupabaseServerClient, invalidateTag } =
+    await loadServerModules();
+
+  const staff = await requireStaff();
+  if (!staff.ok) return { success: false, error: staff.error.message };
+
+  const parsedId = z.uuid().safeParse(id);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid enquiry." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("enquiries")
+    .delete()
+    .eq("id", parsedId.data)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return { success: false, error: "The enquiry could not be deleted." };
+  }
+  if (!data) {
+    return { success: false, error: "Enquiry not found." };
+  }
+
+  // The dashboard re-reads listAdminEnquiries() per request (no cache tag of
+  // its own); these tags cover any cached enquiries readers and mirror the
+  // status-update invalidation.
+  invalidateTag("admin-enquiries");
+  invalidateTag("enquiries");
+
+  return { success: true };
 }
