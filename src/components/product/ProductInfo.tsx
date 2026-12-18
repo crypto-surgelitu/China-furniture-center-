@@ -5,7 +5,7 @@ import { MessageCircle, Truck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { formatPrice } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, formatWhatsAppNumber } from "@/lib/utils";
 import type { Product } from "@/features/products/types";
 
 /**
@@ -50,7 +50,7 @@ export function ProductInfo({
   // rendered at all — the "Send an enquiry" link stays available.
   const phoneNumber = [whatsappNumber, siteConfig.contact.whatsapp]
     .filter((candidate): candidate is string => typeof candidate === "string")
-    .map((candidate) => candidate.replace(/[^0-9]/g, ""))
+    .map((candidate) => formatWhatsAppNumber(candidate))
     .find((digits) => digits.length > 0);
   const whatsappHref =
     phoneNumber !== undefined

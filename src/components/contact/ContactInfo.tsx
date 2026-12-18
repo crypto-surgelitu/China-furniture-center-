@@ -22,7 +22,7 @@ import { ArrowUpRight, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-
 
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
-import { cn } from "@/lib/utils";
+import { cn, formatWhatsAppNumber } from "@/lib/utils";
 import type { SiteSettings } from "@/features/settings/types";
 
 const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furniture.";
@@ -35,8 +35,9 @@ export function ContactInfo({ settings }: { settings?: SiteSettings | null }) {
     { icon: Clock, label: "Opening hours", value: settings?.hours || siteConfig.contact.hours },
   ] as const;
 
-  const phoneNumber = (settings?.whatsapp ?? siteConfig.contact.whatsapp)
-    .replace(/[^0-9]/g, "");
+  const phoneNumber = formatWhatsAppNumber(
+    settings?.whatsapp || siteConfig.contact.whatsapp,
+  );
   const whatsappHref = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(ENQUIRY_MESSAGE)}`;
 
   return (

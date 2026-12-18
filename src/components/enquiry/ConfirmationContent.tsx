@@ -5,7 +5,7 @@ import { FadeRise } from "@/components/home/fade-rise";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { getSiteSettings } from "@/features/settings/queries";
-import { cn } from "@/lib/utils";
+import { cn, formatWhatsAppNumber } from "@/lib/utils";
 
 /**
  * Enquiry confirmation content — Stitch export (project 5487036220347946674,
@@ -33,7 +33,7 @@ export async function ConfirmationContent() {
   let phoneNumber = "";
   for (const candidate of [settings?.whatsapp, siteConfig.contact.whatsapp]) {
     if (typeof candidate !== "string") continue;
-    const digits = candidate.replace(/[^0-9]/g, "");
+    const digits = formatWhatsAppNumber(candidate);
     if (digits.length > 0) {
       phoneNumber = digits;
       break;

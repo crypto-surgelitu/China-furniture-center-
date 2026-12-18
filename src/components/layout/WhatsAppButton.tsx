@@ -1,5 +1,6 @@
 import { siteConfig } from "@/config/site";
 import { getSiteSettings } from "@/features/settings/queries";
+import { formatWhatsAppNumber } from "@/lib/utils";
 
 const ENQUIRY_MESSAGE = "Hello, I would like to make an enquiry about your furniture.";
 
@@ -25,7 +26,7 @@ export async function WhatsAppButton() {
   let phoneNumber = "";
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
-    const digits = candidate.replace(/[^0-9]/g, "");
+    const digits = formatWhatsAppNumber(candidate);
     if (digits.length > 0) {
       phoneNumber = digits;
       break;

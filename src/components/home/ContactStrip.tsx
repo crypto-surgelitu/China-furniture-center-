@@ -4,7 +4,7 @@ import { MessageCircle } from "lucide-react";
 import { FadeRise } from "@/components/home/fade-rise";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
-import { cn } from "@/lib/utils";
+import { cn, formatWhatsAppNumber } from "@/lib/utils";
 import { getSiteSettings } from "@/features/settings/queries";
 
 /**
@@ -38,9 +38,8 @@ export async function ContactStrip() {
     { label: "Email", value: settings?.email || siteConfig.contact.email },
   ] as const;
 
-  const digits = (settings?.whatsapp ?? siteConfig.contact.whatsapp).replace(
-    /[^0-9]/g,
-    "",
+  const digits = formatWhatsAppNumber(
+    settings?.whatsapp || siteConfig.contact.whatsapp,
   );
   const whatsappHref =
     digits.length > 0

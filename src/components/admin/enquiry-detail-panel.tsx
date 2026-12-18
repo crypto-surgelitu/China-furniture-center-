@@ -2,6 +2,7 @@ import { Mail, MessageCircle, Phone } from "lucide-react";
 
 import { EnquiryStatusSelect } from "@/components/admin/enquiry-status-select";
 import { buttonVariants } from "@/components/ui/button";
+import { formatWhatsAppNumber } from "@/lib/utils";
 import type { AdminEnquiry } from "@/features/enquiries/types";
 
 /**
@@ -32,7 +33,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 });
 
 function whatsappHref(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
+  const digits = formatWhatsAppNumber(phone);
   return digits.length > 0 ? `https://wa.me/${digits}` : null;
 }
 
