@@ -135,10 +135,11 @@ export async function Footer() {
             </Link>
           </div>
           <div className="flex items-center gap-5">
+            {/* TODO: Add real social URLs before launch */}
             <a
-              href={siteConfig.socials.instagram}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#"
+              aria-disabled="true"
+              tabIndex={-1}
               aria-label="Instagram"
               className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
             >
@@ -157,10 +158,11 @@ export async function Footer() {
                 <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
               </svg>
             </a>
+            {/* TODO: Add real social URLs before launch */}
             <a
-              href={siteConfig.socials.facebook}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#"
+              aria-disabled="true"
+              tabIndex={-1}
               aria-label="Facebook"
               className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
             >
@@ -177,10 +179,11 @@ export async function Footer() {
                 <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
               </svg>
             </a>
+            {/* TODO: Add real social URLs before launch */}
             <a
-              href={siteConfig.socials.linkedin}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#"
+              aria-disabled="true"
+              tabIndex={-1}
               aria-label="LinkedIn"
               className="inline-flex min-h-11 min-w-11 items-center justify-center transition-all duration-300 ease-in-out hover:text-brand-red motion-reduce:transition-none motion-safe:hover:scale-110"
             >

@@ -23,39 +23,17 @@ import type {
  * `updateCategory(id, { name })` via CategoryRenameForm; Phase 9.6a wires
  * Delete to `deleteCategory(id, moveToCategoryId?)` through
  * CategoryDeleteDialog, which offers a move target when the category still
- * holds products and explains the child-sub-category guard. Drag to reorder
- * and the per-group "+ Add sub-category" shortcut remain DISABLED — no
+ * holds products and explains the child-sub-category guard. Phase 11b
+ * (owner cleanup): the "Drag to reorder" hint and the per-group
+ * "+ Add sub-category" shortcut are gone entirely — both were inert (no
  * reorder contract exists; the add panel above already supports choosing a
- * parent. Product counts come from the staff-only `getCategoryUsage()` read
+ * parent) and inert controls read as broken UI. Product counts come from the
+ * staff-only `getCategoryUsage()` read
  * (no invented numbers, AGENTS.md §2.4). The list scrolls inside its own
  * container below lg (docs/DESIGN.md §10).
  */
 
 const GRIP_CLASSES = "shrink-0 text-taupe opacity-60";
-
-function DisabledAction({
-  label,
-  tone = "charcoal",
-}: {
-  label: string;
-  tone?: "charcoal" | "taupe" | "red";
-}) {
-  const toneClasses =
-    tone === "red"
-      ? "text-brand-red"
-      : tone === "taupe"
-        ? "text-taupe"
-        : "text-charcoal";
-  return (
-    <button
-      type="button"
-      disabled
-      className={`inline-flex min-h-11 items-center px-2 text-sm whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${toneClasses}`}
-    >
-      {label}
-    </button>
-  );
-}
 
 function DeleteAction({ onClick }: { onClick: () => void }) {
   return (
@@ -111,7 +89,6 @@ export function CategoriesHierarchy({
           <h2 className="text-xs font-medium tracking-label text-taupe uppercase">
             Category Hierarchy
           </h2>
-          <span className="text-sm text-taupe">Drag to reorder</span>
         </div>
 
         {groups.length === 0 ? (
@@ -166,9 +143,6 @@ export function CategoriesHierarchy({
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
-                        {isCollapsed ? (
-                          <DisabledAction label="+ Add sub-category" tone="red" />
-                        ) : null}
                         <CategoryRenameForm
                           categoryId={group.id}
                           name={group.name}
@@ -177,7 +151,10 @@ export function CategoriesHierarchy({
                       </div>
                     </div>
 
-                    {isCollapsed ? null : (
+                    {/* Phase 11b: also guard childless groups — with the
+                        disabled "+ Add sub-category" row gone, an expanded
+                        empty group would render a stray hairline strip. */}
+                    {isCollapsed || group.children.length === 0 ? null : (
                       <div className="divide-y divide-hairline border-t border-hairline bg-stone/50">
                         {group.children.map((child) => (
                           <div
@@ -218,9 +195,6 @@ export function CategoriesHierarchy({
                             </div>
                           </div>
                         ))}
-                        <div className="py-3 pr-6 pl-16">
-                          <DisabledAction label="+ Add sub-category" tone="red" />
-                        </div>
                       </div>
                     )}
                   </div>

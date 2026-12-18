@@ -162,7 +162,7 @@ export function ProductInfo({
               strokeWidth={1.5}
             />
             <p className="font-body text-sm text-foreground">
-              [DELIVERY INFO HERE]
+              Delivery available across Kenya. Contact us for a quote.
             </p>
           </div>
         </div>

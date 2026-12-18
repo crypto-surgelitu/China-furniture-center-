@@ -28,10 +28,11 @@ import { getSiteSettings } from "@/features/settings/queries";
  * described generically so the policy does not leak the tech stack.
  *
  * ANTI-HALLUCINATION: no contact details invented — the contact box reads
- * site_settings (getSiteSettings) with src/config/site.ts placeholders; no
- * company registration number (left as [to be added by owner]); no statute
- * section numbers. Effective date stays the owner's [EFFECTIVE DATE HERE]
- * placeholder. Taupe-on-stone labels in the contact box map to text-foreground
+ * site_settings (getSiteSettings) with src/config/site.ts placeholders; the
+ * company registration number is unknown, so that clause is omitted from the
+ * intro entirely rather than filled (no number may be invented, AGENTS.md
+ * §2); no statute section numbers. Effective date set by the owner brief
+ * (Phase 11b): December 18, 2026. Taupe-on-stone labels in the contact box map to text-foreground
  * (4.46:1 recorded WCAG AA precedent, docs/TASKS.md §7); body copy uses
  * text-foreground (export-literal).
  */
@@ -43,7 +44,7 @@ type Clause = {
 };
 
 const intro = [
-  "This Privacy Policy explains how Foshan Furniture Industry Limited (“we”, “us”) of Mombasa, Kenya handles your personal information when you browse this website or contact us. We process personal data in accordance with the Kenya Data Protection Act, 2019 (company registration number: [to be added by owner]).",
+  "This Privacy Policy explains how Foshan Furniture Industry Limited (“we”, “us”) of Mombasa, Kenya handles your personal information when you browse this website or contact us. We process personal data in accordance with the Kenya Data Protection Act, 2019.",
 ];
 
 const clauses: readonly Clause[] = [
@@ -113,7 +114,7 @@ export async function PrivacyContent() {
               Privacy Policy
             </h1>
             <p className="text-base text-muted-foreground">
-              Last updated: [EFFECTIVE DATE HERE]
+              Last updated: December 18, 2026
             </p>
           </div>
         </FadeRise>

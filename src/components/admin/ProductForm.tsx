@@ -187,7 +187,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
               id="name"
               required
               maxLength={200}
-              placeholder="[PRODUCT NAME HERE]"
+              placeholder="e.g. Modern Dining Table"
               aria-invalid={errors.name ? true : undefined}
               aria-describedby={errors.name ? "name-error" : undefined}
               className={INPUT_CLASSES}
@@ -222,7 +222,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
             <Textarea
               id="description"
               maxLength={10000}
-              placeholder="[DESCRIPTION HERE]"
+              placeholder="Describe the product materials and dimensions..."
               aria-invalid={errors.description ? true : undefined}
               aria-describedby={
                 errors.description ? "description-error" : undefined
@@ -250,7 +250,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
             <Input
               id="price"
               inputMode="decimal"
-              placeholder="[PRICE HERE]"
+              placeholder="e.g. 45000"
               aria-invalid={errors.price ? true : undefined}
               aria-describedby={errors.price ? "price-error" : undefined}
               className={INPUT_CLASSES}
@@ -265,7 +265,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
             <Input
               id="oldPrice"
               inputMode="decimal"
-              placeholder="[PRICE HERE]"
+              placeholder="e.g. 45000"
               aria-invalid={errors.oldPrice ? true : undefined}
               aria-describedby={errors.oldPrice ? "oldPrice-error" : undefined}
               className={INPUT_CLASSES}
@@ -318,7 +318,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
                 setValueAs: (value: string) => (value === "" ? null : value),
               })}
             >
-              <option value="">[AVAILABILITY HERE]</option>
+              <option value="">e.g. In Stock</option>
               {AVAILABILITY_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -349,7 +349,7 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
             className={SELECT_CLASSES}
             {...register("categoryId")}
           >
-            <option value="">[CATEGORY HERE]</option>
+            <option value="">Select a category</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}

@@ -1,20 +1,13 @@
 import Link from "next/link";
 
 import { FadeRise } from "@/components/home/fade-rise";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { Category } from "@/features/categories/types";
 
 /**
  * Collections toolbar — the filter/sort row of the Stitch export (screen
  * 7e246978163c4f049fb39e93eddc6705): category tabs on the left, piece count
- * and sort dropdown on the right. Tab typography is the DESIGN.md §4 small
- * uppercase label pattern.
+ * on the right. Tab typography is the DESIGN.md §4 small uppercase label
+ * pattern.
  *
  * Phase 3.4 (owner wiring): the tabs render the backend categories
  * (getCategories, passed by the page) as links — "All" → /collections, each
@@ -26,8 +19,9 @@ import type { Category } from "@/features/categories/types";
  * render inert — in no-backend mode the category route notFounds
  * (getCategories returns []), so linking them would 404 (frontend-auditor
  * CRITICAL 2026-12-15). An array — including an empty one — is real data.
- * Sort stays static: the getProducts contract has no sort option yet
- * (deferred, report note).
+ * Phase 11b (owner cleanup): the Sort dropdown was removed — it never sorted
+ * anything (the getProducts contract has no sort option, docs/TASKS.md §6)
+ * and an inert control reads as broken UI; it returns when sort lands.
  */
 
 const staticTabs = [
@@ -36,9 +30,6 @@ const staticTabs = [
   "Office Furniture",
   "Outdoor & More",
 ] as const;
-
-// Select values equal their labels so the trigger always shows the label text.
-const sortOptions = ["Featured", "Price L-H", "Price H-L", "Newest"] as const;
 
 // Tabs are 44px-tall tap targets (WCAG 2.5.8) with the underline kept tight
 // under the label via items-end + pb-2. Mobile width comes from pr-5 (right
@@ -129,21 +120,6 @@ export function CollectionsToolbar({
               <p className="text-sm text-muted-foreground">
                 {count === undefined ? "[XX] pieces" : `${count} ${count === 1 ? "piece" : "pieces"}`}
               </p>
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">Sort:</span>
-                <Select defaultValue="Featured">
-                  <SelectTrigger className="min-h-11" aria-label="Sort">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sortOptions.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
           </div>
         </div>

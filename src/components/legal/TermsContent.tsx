@@ -19,9 +19,11 @@ import { cn } from "@/lib/utils";
  * invented (AGENTS.md §2), so those slots carry the liability/IP/warranty
  * clauses the owner asked for.
  *
- * ANTI-HALLUCINATION: no contact details, no prices, no registration number
- * (left as [to be added by owner]), no statute section numbers. The effective
- * date stays the owner's [EFFECTIVE DATE HERE] placeholder. Taupe-on-ivory
+ * ANTI-HALLUCINATION: no contact details, no prices; the company
+ * registration number is unknown, so that clause is omitted from the overview
+ * rather than filled (no number may be invented, AGENTS.md §2); no statute
+ * section numbers. Effective date set by the owner brief (Phase 11b):
+ * December 18, 2026. Taupe-on-ivory
  * copy uses text-muted-foreground (5.18:1, AA); body copy uses
  * text-foreground.
  */
@@ -37,7 +39,7 @@ const clauses: readonly Clause[] = [
     id: "overview",
     title: "1. Overview",
     body: [
-      "This website is an online catalogue and enquiry platform operated by Foshan Furniture Industry Limited of Mombasa, Kenya (company registration number: [to be added by owner]). It is not an online store.",
+      "This website is an online catalogue and enquiry platform operated by Foshan Furniture Industry Limited of Mombasa, Kenya. It is not an online store.",
       "No sale, contract or payment is completed through this website. There is no shopping cart, checkout or payment facility: you browse the catalogue and enquire about the pieces you are interested in, and any order is agreed offline between you and the company — for example through an accepted written quotation.",
     ],
   },
@@ -105,7 +107,7 @@ export function TermsContent() {
               Terms and Conditions
             </h1>
             <p className="text-base text-muted-foreground">
-              Last updated: [EFFECTIVE DATE HERE]
+              Last updated: December 18, 2026
             </p>
           </div>
         </FadeRise>

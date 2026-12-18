@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * About showroom row — Stitch export (screen 7a03ca09a73c4707b00e1a3c8e92be62):
- * showroom copy beside the gallery image (with the export's
- * [IMAGE CAPTION HERE] placeholder caption). "Plan Your Visit" renders
+ * showroom copy beside the gallery image (caption set by the owner brief,
+ * Phase 11b: "Foshan Furniture Showroom, Mombasa."). "Plan Your Visit" renders
  * href="/contact"; that route does not exist yet (Phase 2, next screen —
  * recorded in docs/TASKS.md §7 and NOT a defect per the owner 2026-12-14).
  * Styled as the export's outline button (shadcn buttonVariants + DESIGN.md §5
@@ -59,7 +59,7 @@ export function ValuesOrShowroom() {
                 />
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
-                [IMAGE CAPTION HERE]
+                Foshan Furniture Showroom, Mombasa.
               </p>
             </div>
           </div>
