@@ -52,3 +52,6 @@ yarn-error.log*
 next-env.d.ts
 
 opencode.json
+
+# Sentry Config File
+.env.sentry-build-plugin
