@@ -1,10 +1,11 @@
 'use server';
 
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { env } from '@/lib/env';
+import { PIN_COOKIE_NAME } from '@/lib/pin-middleware';
 import {
   checkRateLimit,
   isLoopbackIp,
@@ -318,5 +319,17 @@ export async function updateStaffPassword(
 export async function signOut(): Promise<void> {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
+
+  // Phase 12b: also expire the admin PIN gate cookie, so the next visit starts
+  // from the PIN screen again (maxAge 0 + empty value).
+  const cookieStore = await cookies();
+  cookieStore.set(PIN_COOKIE_NAME, '', {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+
   redirect('/admin/login');
 }

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+
+import { checkPinCookie } from "@/lib/pin-middleware";
 
 import { LoginForm } from "./login-form";
 
@@ -12,6 +15,12 @@ import { LoginForm } from "./login-form";
  * server-action import stays out of this page's prerender graph. Chrome-free:
  * the (admin) route-group layout keeps the public Navbar/Footer off this
  * route (docs/TASKS.md §7).
+ *
+ * Phase 12b-frontend: this route is the entry point the PIN gate protects —
+ * a visitor without the `admin_pin_verified` cookie is sent to /admin/gate
+ * first. It is an ADDITIONAL pre-login layer in front of the existing
+ * guards (src/proxy.ts session refresh + requireStaff() inside every admin
+ * page and action, AGENTS.md §8), never a replacement for them.
  */
 
 export const metadata: Metadata = {
@@ -21,7 +30,19 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function AdminLoginPage() {
+// The PIN guard reads request cookies, so this route can no longer be
+// prerendered (Next 16 cacheComponents would error on cookies() outside
+// Suspense). Same route-segment config as every other request-bound page in
+// this repo — see src/app/(admin)/admin/dashboard/page.tsx and
+// src/app/(public)/search/page.tsx.
+export const instant = false;
+
+export default async function AdminLoginPage() {
+  const pinVerified = await checkPinCookie();
+  if (!pinVerified) {
+    redirect("/admin/gate");
+  }
+
   return (
     <>
       <header className="w-full">

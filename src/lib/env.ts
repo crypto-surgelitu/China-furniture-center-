@@ -142,6 +142,15 @@ const envSchema = z.object({
       z.string().min(6, 'STAFF_GATE_PIN must be at least 6 characters').max(64).optional()
     )
     .catch(undefined),
+
+  // Phase 12b admin PIN gate. Optional: when unset the gate is disabled
+  // outside production (verifyPin succeeds and checkPinCookie reports
+  // verified); in production an unset value fails closed, so the gate can
+  // never disappear silently because a deployment forgot the variable.
+  // Server-only — never prefix with NEXT_PUBLIC_ and never read it in a
+  // client component. Readers: src/server/pin-actions.ts (verification +
+  // cookie issue) and src/lib/pin-middleware.ts (cookie check).
+  ADMIN_ACCESS_PIN: optionalString,
 });
 
 // Explicit `process.env.KEY` member reads (never the whole `process.env`
@@ -175,6 +184,7 @@ const parsedEnv = envSchema.safeParse({
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   STAFF_LOGIN_PATH: process.env.STAFF_LOGIN_PATH,
   STAFF_GATE_PIN: process.env.STAFF_GATE_PIN,
+  ADMIN_ACCESS_PIN: process.env.ADMIN_ACCESS_PIN,
 });
 
 if (!parsedEnv.success) {

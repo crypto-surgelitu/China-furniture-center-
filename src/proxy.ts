@@ -23,13 +23,21 @@ export default async function proxy(request: NextRequest) {
   // the /admin matcher below, so the proxy never runs for it.
   const isAdminLogin =
     pathname === "/admin/login" || pathname.startsWith("/admin/login/");
+  // Phase 12b-frontend (owner-approved, same pattern as the Phase 3.15
+  // forgot-password fix): the PIN gate renders BEFORE sign-in, so it must be
+  // reachable without a staff session. Without this exemption a sessionless
+  // /admin/gate 307s back to /admin/login, where checkPinCookie() redirects
+  // to /admin/gate — an infinite loop. It is a pre-auth screen, not an
+  // admin data route; requireStaff() and the PIN cookie remain the guards
+  // behind it.
+  const isPinGate = pathname === "/admin/gate";
 
   const supabaseConfigured =
     env.NEXT_PUBLIC_SUPABASE_URL.length > 0 &&
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY.length > 0;
 
   if (!supabaseConfigured) {
-    if (pathname.startsWith("/admin") && !isAdminLogin) {
+    if (pathname.startsWith("/admin") && !isAdminLogin && !isPinGate) {
       return NextResponse.redirect(new URL("/admin/login", request.url));
     }
     return response;
@@ -68,7 +76,7 @@ export default async function proxy(request: NextRequest) {
   // refresh call and getUser, or refresh tokens may be lost (Supabase SSR).
   await supabase.auth.getUser();
 
-  if (pathname.startsWith("/admin") && !isAdminLogin) {
+  if (pathname.startsWith("/admin") && !isAdminLogin && !isPinGate) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
