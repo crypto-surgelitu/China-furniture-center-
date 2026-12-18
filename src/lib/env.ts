@@ -4,8 +4,8 @@ import { z } from 'zod';
 // only through this module and validated with Zod at startup).
 //
 // Only variables the application reads today are required. Integrations that
-// are scaffolded but not wired yet (R2, Brevo, Sentry, the tracker session
-// secret) stay optional so the app boots on a checkout without those
+// are scaffolded but not wired yet (R2, Brevo, the tracker session secret)
+// stay optional so the app boots on a checkout without those
 // credentials; each must be promoted to required in the change that starts
 // depending on it. Turnstile is optional on purpose — see the note below.
 //
@@ -96,8 +96,15 @@ const envSchema = z.object({
   TRACKER_SESSION_SECRET: optionalString,
   CRON_SECRET: optionalString,
 
-  // Observability (not wired).
+  // Observability — Sentry error monitoring (Phase 11c). SENTRY_DSN feeds the
+  // Node.js/Edge SDKs (src/sentry.server.config.ts, src/sentry.edge.config.ts)
+  // and stays server-only; NEXT_PUBLIC_SENTRY_DSN feeds the browser SDK
+  // (src/instrumentation-client.ts) and is public by design. Both are
+  // optional: when unset the SDKs stay dormant, so a checkout without Sentry
+  // credentials still builds. Source-map upload is not wired (CI-only step;
+  // SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT must never be read here).
   SENTRY_DSN: optionalUrl,
+  NEXT_PUBLIC_SENTRY_DSN: optionalUrl,
   STITCH_API_KEY: optionalString,
 
   // Upstash Redis rate limiting (Phase 4) — the shared, cross-instance
@@ -162,6 +169,7 @@ const parsedEnv = envSchema.safeParse({
   TRACKER_SESSION_SECRET: process.env.TRACKER_SESSION_SECRET,
   CRON_SECRET: process.env.CRON_SECRET,
   SENTRY_DSN: process.env.SENTRY_DSN,
+  NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   STITCH_API_KEY: process.env.STITCH_API_KEY,
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,

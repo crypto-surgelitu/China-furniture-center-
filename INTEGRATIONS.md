@@ -154,6 +154,8 @@ Defined in `src/lib/env.ts` and validated with Zod at startup. A missing require
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | yes | Supabase anon/publishable key (RLS-protected) |
 | `BREVO_API_KEY` | server | yes | Brevo transactional email |
 | `NEXT_PUBLIC_APP_URL` | public | yes | Canonical site URL and links in emails |
+| `SENTRY_DSN` | server | no | Sentry ingest DSN for the Node.js/Edge SDKs |
+| `NEXT_PUBLIC_SENTRY_DSN` | public | no | Sentry DSN for the browser SDK (public by design) |
 
 When Turnstile is enabled, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. The sender address is business data from `src/config/site.ts`, not an environment secret.
 
@@ -182,3 +184,15 @@ When Turnstile is enabled, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_S
 - [ ] Vercel environment variables added for preview and production.
 - [ ] Test enquiry sends both emails and appears in the admin list.
 - [ ] Upload accepts JPEG/PNG/WebP under 8 MB and rejects other types.
+- [ ] Sentry DSNs set for preview and production; a test error verified in the Sentry dashboard.
+
+---
+
+## 11. Sentry (error monitoring)
+
+- **Purpose:** catch and report runtime errors and sampled traces from the browser, the Node.js server runtime and the Edge runtime (the Next.js proxy).
+- **SDK:** `@sentry/nextjs` v11 (App Router, Turbopack). Config lives in `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/sentry.server.config.ts` and `src/sentry.edge.config.ts`; `next.config.ts` wraps the config with `withSentryConfig` (additive edit — headers, `images.remotePatterns` and Turbopack rules are untouched).
+- **Sampling:** `tracesSampleRate: 0.1` on every runtime (owner decision, Phase 11c).
+- **Root errors:** `src/app/global-error.tsx` reports render crashes that escape the root layout, then shows a branded fallback (ivory, charcoal, brand-red retry).
+- **Source maps:** upload is deliberately disabled (`sourcemaps.upload: false`, `injectDebugIds: false` in `next.config.ts`). Enabling it later is a CI-only step: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` must exist only in CI secrets — never in this repository, in any `NEXT_PUBLIC_` variable or in a committed file.
+- **Privacy:** Sentry events can include request context. Never pass personal data (names, phones, emails, message bodies) to `Sentry.captureException`/`captureMessage`; the enquiry pipeline keeps its "no personal data in logs" rule and relies on the SDK's built-in sensitive-key filtering.

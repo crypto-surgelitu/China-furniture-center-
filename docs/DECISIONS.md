@@ -8,6 +8,20 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-18 — Sentry error monitoring (Phase 11c): @sentry/nextjs v11, no source-map upload in repo
+
+**Decision:** Add `@sentry/nextjs` ^11.28.0 (peer-verified against Next 16.5.1) with the v11 App Router layout: `src/instrumentation-client.ts` (browser SDK, exports `onRouterTransitionStart`), `src/sentry.server.config.ts` and `src/sentry.edge.config.ts` (server-only `SENTRY_DSN`), `src/instrumentation.ts` (`register()` per `NEXT_RUNTIME` + `onRequestError = Sentry.captureRequestError`), `next.config.ts` wrapped with `withSentryConfig` (additive edit — all existing settings preserved) and `src/app/global-error.tsx` (root boundary: reports to Sentry, then a branded fallback). `tracesSampleRate: 0.1` on all three runtimes (owner-approved). DSNs are read through `src/lib/env.ts` (`SENTRY_DSN`, new `NEXT_PUBLIC_SENTRY_DSN`), both optional so a checkout without Sentry credentials still builds. Source-map upload is OFF (`sourcemaps.upload: false`, `injectDebugIds: false`) because it needs CI-only secrets (`SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT`) that must never appear in the repo, in any `NEXT_PUBLIC_` variable or in a committed file; enabling it is a later CI step. The only direct `process.env` read outside `src/lib/env.ts` is `process.env.NEXT_RUNTIME` in `src/instrumentation.ts` — a framework-injected variable required by the official SDK integration pattern (Sentry Next.js manual-setup docs, checked 2026-12-18).
+
+**Reason:** Owner task (Phase 11c): catch runtime errors in the browser, Node.js server and Edge proxy runtimes; root-layout crashes are only visible through a global error boundary. Sentry is already anticipated in ARCHITECTURE.md §12. The SDK surface was verified against the installed v11 types and the official manual-setup docs instead of coding from memory — v11 renamed the client bootstrap to `instrumentation-client.ts` (no `sentry.client.config.ts` support, verified in the SDK source) and deprecated `sourcemaps.disable` in favour of `sourcemaps.upload: false`.
+
+**Alternatives:** v8/v9 layout with `sentry.client.config.ts` (rejected: not supported by the installed v11 SDK); wiring source-map upload now (rejected: owner security rule — auth secrets are CI-only); the `sentry init` wizard (rejected: owner required manual, fully reviewable wiring with no handoff code in any file).
+
+**Impact:** `src/instrumentation*.ts`, `src/sentry.*.config.ts`, `src/app/global-error.tsx`, `next.config.ts`, `src/lib/env.ts`, `.env.example`, `INTEGRATIONS.md`, `docs/STACK.md`, `docs/TASKS.md`. No database or API surface changes.
+
+**Status:** accepted.
+
+---
+
 ## 2026-12-17 — Admin auth = password-only; AAL2/TOTP gate removed from `requireStaff()`
 
 **Decision:** Owner directive (recorded verbatim): "Admin auth = password-only; AAL2/TOTP gate removed from `requireStaff()`; bypass flag set to false. TOTP can be re-enabled later via a desktop authenticator (no phone required)." In implementation the bypass constant was deleted outright (not left in source), the `mfa.getAuthenticatorAssuranceLevel()` assertion was deleted from `requireStaff()`, and `requireStaff()` now delegates directly to `requireStaffSession()` (valid Supabase session mapped to an ACTIVE `admin_users` row). `signIn()` always routes active staff to `/admin/dashboard` — no TOTP redirect, because a challenge the guard does not enforce would be false assurance. `verifyTotp()` and the `/admin/login/totp` routes were removed in Phase 3.15; TOTP can be re-enabled later via a desktop authenticator (no phone required). `src/server/auth-actions.ts` had no bypass flag.

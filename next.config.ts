@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -56,4 +57,14 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Phase 11c: Sentry build-time integration. Source-map upload is
+  // deliberately OFF — enabling it later is a CI-only step, because it needs
+  // SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT secrets that must never
+  // exist in this repository. Wire `sourcemaps.upload: true` and those
+  // environment variables in the CI pipeline, not here.
+  sourcemaps: {
+    upload: false,
+    injectDebugIds: false,
+  },
+});
