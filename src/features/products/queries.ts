@@ -180,6 +180,83 @@ export async function getProducts(
   return cachedProducts(options);
 }
 
+const searchQuerySchema = z.string().trim().min(1).max(100);
+
+/**
+ * Build the PostgREST `ilike` operand for a visitor term. `.or()` takes a raw
+ * PostgREST filter string (postgrest-js docs), so the term is escaped in two
+ * layers before interpolation:
+ * - LIKE wildcards (`\`, `%`, `_`, and PostgREST's `*` alias) match literally;
+ * - the value is double-quoted so `,()` cannot add filter conditions, with
+ *   `\` and `"` escaped for PostgREST's quoted-value parser (which consumes
+ *   one backslash level before PostgreSQL sees the pattern).
+ */
+function toIlikeOperand(term: string): string {
+  const escapedLike = term.replace(/[\\%_*]/g, (c) => `\\${c}`);
+  const escapedFilter = escapedLike
+    .split("\\")
+    .join("\\\\")
+    .split('"')
+    .join('\\"');
+  return `"%${escapedFilter}%"`;
+}
+
+/**
+ * Public product search (Phase 9.5a): case-insensitive substring match on
+ * name OR description across published, non-deleted products only. Uses the
+ * anonymous public client (no cookies, no service role; RLS enforces the same
+ * guards), ordered by name and capped at 50 rows like the other lists. Blank
+ * or oversized input returns [] without querying. Not cached — the term is
+ * per-request input.
+ */
+export async function searchProducts(query: string): Promise<Product[]> {
+  if (!hasSupabase) return [];
+
+  const parsedQuery = searchQuerySchema.safeParse(query);
+  if (!parsedQuery.success) return [];
+
+  const operand = toIlikeOperand(parsedQuery.data);
+  const supabase = createSupabasePublicClient();
+
+  const { data, error } = await supabase
+    .from("products")
+    .select("*, categories!products_category_id_fkey(name)")
+    .eq("status", "published")
+    .is("deleted_at", null)
+    .or(`name.ilike.${operand},description.ilike.${operand}`)
+    .order("name", { ascending: true })
+    .limit(50);
+
+  if (error || !data) return [];
+
+  const rows: ProductRowWithCategory[] = [];
+  for (const item of data) {
+    const parsed = rowShapeSchema.safeParse(item);
+    if (parsed.success) rows.push(parsed.data as ProductRowWithCategory);
+  }
+  if (rows.length === 0) return [];
+
+  const { data: imageRows } = await supabase
+    .from("product_images")
+    .select("product_id, url, sort_order")
+    .in(
+      "product_id",
+      rows.map((r) => r.id),
+    )
+    .order("sort_order", { ascending: true });
+
+  const imagesByProduct = new Map<string, string[]>();
+  for (const item of imageRows ?? []) {
+    const parsed = imageRowShapeSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const list = imagesByProduct.get(parsed.data.product_id) ?? [];
+    list.push(parsed.data.url);
+    imagesByProduct.set(parsed.data.product_id, list);
+  }
+
+  return rows.map((row) => toProduct(row, imagesByProduct.get(row.id) ?? []));
+}
+
 const cachedProductBySlug = unstable_cache(
   async (slug: string): Promise<Product | null> => {
     const supabase = createSupabasePublicClient();
