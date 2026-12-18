@@ -8,6 +8,32 @@ Earlier scaffold decisions that no longer apply have been removed. This file sta
 
 ---
 
+## 2026-12-18 — signOut redirects straight to the PIN gate while active (Phase 12d)
+
+**Decision:** `signOut()` (`src/server/auth-actions.ts`) sends the browser to `/admin/gate` whenever the PIN gate is active (configured `ADMIN_ACCESS_PIN`, or production where an unset PIN fails closed) and to `/admin/login` only when the gate is disabled in development. The rule lives in one exported helper, `isPinGateEnabled()` (`src/lib/pin-middleware.ts`), shared with `checkPinCookie()`.
+
+**Reason:** Phase 12d live diagnosis of the admin password-change chain: after `signOut()` redirected to `/admin/login`, that page's server guard (`checkPinCookie()`) answered with a redirect to `/admin/gate` while the App Router client was navigating. The client router cached that redirect, so the next successful PIN submit (`router.push('/admin/login')` from the gate form) replayed it and bounced the visitor back to `/admin/gate` (verified live with a timeline of `within-document -> /admin/login` then `within-document -> /admin/gate` plus repeated `/admin/gate?_rsc` fetches, while the PIN cookie was set and received on the login RSC request). Redirecting straight to the gate removes the redirect chain; live re-test confirmed the PIN submit now lands on `/admin/login` and stays.
+
+**Alternatives:** Leaving `signOut()` on `/admin/login` and working around in the gate's client form with a full document navigation (rejected: frontend-owned file, treats the symptom); router-cache/staleTimes tuning (rejected: broad config change, no config changes allowed in this phase).
+
+**Impact:** `src/server/auth-actions.ts` (`signOut` redirect target), `src/lib/pin-middleware.ts` (new `isPinGateEnabled()` helper; `checkPinCookie()` delegates to it with identical semantics). No change to `updateStaffPassword`, the Settings password form, RLS, schema or dependencies. `docs/API.md` §2/§2.1 updated.
+
+---
+
+## 2026-12-18 — Admin PIN gate (Phase 12b): env PIN, timing-safe check, 8-hour httpOnly UUID cookie
+
+**Decision:** Add an optional, server-only `ADMIN_ACCESS_PIN` (read through `src/lib/env.ts`) and a server action `verifyPin(pin)` in `src/server/pin-actions.ts`. The comparison is timing-safe: the submitted PIN and the configured PIN are both SHA-256 digested and compared with `crypto.timingSafeEqual` on fixed 32-byte buffers (raw `timingSafeEqual` throws on unequal lengths, and an explicit length pre-check would leak the PIN length). A successful check sets `admin_pin_verified` to `crypto.randomUUID()` — never the PIN — with `httpOnly`, `Secure`, `SameSite=Lax`, `path=/` and `maxAge` 28800 (8 hours). `checkPinCookie()` in `src/lib/pin-middleware.ts` validates the UUID shape and is server-only. `signOut()` expires the cookie. Failed attempts are limited to 5 per 15 minutes per client IP with the existing in-memory limiter; loopback requests in development skip it (same policy as `signIn`). When `ADMIN_ACCESS_PIN` is unset the gate is disabled **outside production** and **fails closed in production** (`Access is not configured.`), so a missing deployment variable can never silently remove the gate.
+
+**Reason:** Owner task Phase 12b: a pre-login PIN gate in front of the admin area, with no new dependencies, no schema change and no UI work in this phase.
+
+**Alternatives:** Comparing raw `Buffer.from` values directly (rejected: `timingSafeEqual` throws on unequal lengths, and a length pre-check leaks PIN length); storing the PIN or a session server-side (rejected: owner specified an env var and a stateless cookie); fail-open in production when unset (rejected: would turn a deployment mistake into an auth bypass).
+
+**Impact:** `src/lib/env.ts`, `src/server/pin-actions.ts` (new), `src/lib/pin-middleware.ts` (new), `src/server/auth-actions.ts` (`signOut` clears the cookie), `.env.example`, `docs/API.md`, `docs/TASKS.md`. No database, schema or dependency changes. The cookie is a gate signal, not an authorization credential — Supabase Auth + `requireStaff()` remain the access-control layer. Note: the older `STAFF_GATE_PIN` / `STAFF_LOGIN_PATH` env entries are dead scaffolding (no reader exists; the referenced `src/server/security/staff-gate.ts` does not exist) and are left untouched for a separate cleanup.
+
+**Status:** accepted.
+
+---
+
 ## 2026-12-18 — Sentry error monitoring (Phase 11c): @sentry/nextjs v11, no source-map upload in repo
 
 **Decision:** Add `@sentry/nextjs` ^11.28.0 (peer-verified against Next 16.5.1) with the v11 App Router layout: `src/instrumentation-client.ts` (browser SDK, exports `onRouterTransitionStart`), `src/sentry.server.config.ts` and `src/sentry.edge.config.ts` (server-only `SENTRY_DSN`), `src/instrumentation.ts` (`register()` per `NEXT_RUNTIME` + `onRequestError = Sentry.captureRequestError`), `next.config.ts` wrapped with `withSentryConfig` (additive edit — all existing settings preserved) and `src/app/global-error.tsx` (root boundary: reports to Sentry, then a branded fallback). `tracesSampleRate: 0.1` on all three runtimes (owner-approved). DSNs are read through `src/lib/env.ts` (`SENTRY_DSN`, new `NEXT_PUBLIC_SENTRY_DSN`), both optional so a checkout without Sentry credentials still builds. Source-map upload is OFF (`sourcemaps.upload: false`, `injectDebugIds: false`) because it needs CI-only secrets (`SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT`) that must never appear in the repo, in any `NEXT_PUBLIC_` variable or in a committed file; enabling it is a later CI step. The only direct `process.env` read outside `src/lib/env.ts` is `process.env.NEXT_RUNTIME` in `src/instrumentation.ts` — a framework-injected variable required by the official SDK integration pattern (Sentry Next.js manual-setup docs, checked 2026-12-18).

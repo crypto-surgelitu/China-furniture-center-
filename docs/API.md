@@ -92,8 +92,15 @@ internal error text and stack traces never reach the UI.
 
 #### `signOut()`
 
-- Clears the Supabase session through `createSupabaseServerClient()` and
-  redirects to `/admin/login`. Used as `<form action={signOut}>` in
+- Clears the Supabase session through `createSupabaseServerClient()`, expires
+  the `admin_pin_verified` gate cookie (Phase 12b: empty value, `maxAge: 0`),
+  then redirects to `/admin/gate` while the PIN gate is active (configured
+  `ADMIN_ACCESS_PIN`, or production where an unset PIN fails closed) and to
+  `/admin/login` only when the gate is disabled (PIN-less development
+  checkout; Phase 12d). Redirecting straight to the gate avoids caching the
+  `/admin/login` → `/admin/gate` server redirect in the App Router client
+  router, which otherwise replayed on the next successful PIN submit and
+  bounced the visitor back to the gate. Used as `<form action={signOut}>` in
   `src/components/admin/admin-top-header.tsx`.
 
 #### `updatePassword(newPassword: string)` (recovery session)
@@ -114,6 +121,57 @@ internal error text and stack traces never reach the UI.
   Auth rejection is returned as `{ success: false, error: error.message }`
   and never reported as success. Wired to the Settings change-password form,
   which renders the error in its alert banner.
+
+---
+
+## 2.1 Admin PIN gate (`src/server/pin-actions.ts`, `'use server'`)
+
+Pre-login gate in front of the admin area (Phase 12b). The PIN lives only in
+the server-only `ADMIN_ACCESS_PIN` environment variable (read through
+`src/lib/env.ts`; never a `NEXT_PUBLIC_` variable, never in the client bundle).
+
+#### `verifyPin(pin: string)`
+
+- **Result:** `{ success: true } | { success: false; error: string }`.
+- Zod: string, 1–128 characters. Any malformed or wrong PIN returns the same
+  plain `Invalid PIN.` (no hint about length or format).
+- **Gate disabled:** when `ADMIN_ACCESS_PIN` is unset, returns
+  `{ success: true }` in development; in production it fails closed with
+  `Access is not configured.` so a missing deployment variable can never
+  silently remove the gate.
+- **Timing safety:** the submitted PIN and the configured PIN are both
+  SHA-256 digested and compared with `crypto.timingSafeEqual` on fixed 32-byte
+  buffers. Hashing first keeps the buffers equal-length (raw `timingSafeEqual`
+  throws on a mismatch, and an explicit length check would leak the PIN
+  length).
+- **Rate limit:** 5 failed attempts per 15 minutes per client IP, using the
+  same in-memory limiter as `signIn` (`resolveClientIp`). Throttled attempts
+  return `Too many attempts. Please wait a few minutes and try again.`
+  Loopback requests in development skip the limiter; production enforces it.
+- **Success:** sets the `admin_pin_verified` cookie to
+  `crypto.randomUUID()` — never the PIN — with `httpOnly`, `Secure`,
+  `SameSite=Lax`, `path=/` and `maxAge` 28800 (8 hours), then returns
+  `{ success: true }`.
+
+#### `isPinGateEnabled()` (`src/lib/pin-middleware.ts`, not a server action)
+
+- Pure helper shared by `checkPinCookie()` and `signOut()` (Phase 12d):
+  `true` when `ADMIN_ACCESS_PIN` is configured, or in production where an
+  unset PIN fails closed; `false` only in a PIN-less non-production checkout
+  (gate disabled). Keeps the "is the gate on?" rule in one place.
+
+#### `checkPinCookie()` (`src/lib/pin-middleware.ts`, not a server action)
+
+- Server-only helper for Server Components / Actions / Route Handlers. Reads
+  the request cookie through `next/headers` and returns `true` when the value
+  is a v4 UUID, `false` otherwise. When the gate is disabled
+  (`isPinGateEnabled()` false: no `ADMIN_ACCESS_PIN` outside production) it
+  returns `true`, so a PIN-less development checkout is not stuck on the gate
+  screen. Not usable in the edge proxy (`next/headers` is unavailable there).
+- The cookie is a gate signal, not an authorization credential: it is random,
+  not stored server-side, and forging it only bypasses the PIN screen — the
+  staff session (Supabase Auth) and `requireStaff()` remain the real access
+  control.
 
 ---
 

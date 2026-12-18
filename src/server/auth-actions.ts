@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { env } from '@/lib/env';
-import { PIN_COOKIE_NAME } from '@/lib/pin-middleware';
+import { isPinGateEnabled, PIN_COOKIE_NAME } from '@/lib/pin-middleware';
 import {
   checkRateLimit,
   isLoopbackIp,
@@ -331,5 +331,13 @@ export async function signOut(): Promise<void> {
     maxAge: 0,
   });
 
-  redirect('/admin/login');
+  // Phase 12d: the PIN cookie was just cleared, so the gate is the correct
+  // next screen whenever it is active. Redirecting to /admin/login instead
+  // lets that page's server guard answer with a redirect to /admin/gate
+  // while the App Router is navigating, and the client router caches that
+  // redirect: the next successful PIN submit (router.push('/admin/login'))
+  // replays it and bounces the visitor back to the gate. Going straight to
+  // the gate keeps the client route cache clean; a PIN-less development
+  // checkout (gate disabled) still goes to /admin/login.
+  redirect(isPinGateEnabled() ? '/admin/gate' : '/admin/login');
 }
