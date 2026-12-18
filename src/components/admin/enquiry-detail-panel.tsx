@@ -6,12 +6,19 @@ import type { AdminEnquiry } from "@/features/enquiries/types";
 
 /**
  * Enquiry detail panel (Stitch export "Admin Enquiries", right column) —
- * the "View" surface selected via `?view=<id>`. It is a server component:
- * customer PII (name, phone, email, message) is rendered as plain React text
- * nodes only (user-generated message text NEVER passes through
- * dangerouslySetInnerHTML) and never enters the client bundle. With no row
- * selected the panel renders the export's bracketed placeholders
- * (DESIGN.md §11) and its actions are disabled. "Reply on WhatsApp" opens a
+ * the "View" surface selected via `?view=<id>` (Phase 9.6b: rows select
+ * themselves too, see EnquiryRow). It is a server component: customer PII
+ * (name, phone, email, message) is rendered as plain React text nodes only
+ * (user-generated message text NEVER passes through dangerouslySetInnerHTML)
+ * and never enters a client component's props.
+ *
+ * With no selection it renders a plain, non-form empty state — the
+ * DESIGN.md §11 bracketed placeholders that used to appear here read as a
+ * broken form, and §11 placeholders are for content the owner has not
+ * supplied yet, not for "nothing selected". Contrast rule for this panel
+ * (WCAG AA, measured): taupe on the stone shell is 4.46:1 and FAILS, so
+ * type sitting directly on stone is charcoal (13.4:1) and taupe is only used
+ * on ivory surfaces (5.18:1). "Reply on WhatsApp" opens a
  * chat with the CUSTOMER's number (established digit-strip pattern, no
  * invented pre-filled copy); "Call" is a tel: link. The export's product
  * image/price card is deferred — no product-by-id contract exposes image,
@@ -36,16 +43,35 @@ export function EnquiryDetailPanel({
   enquiry: AdminEnquiry | null;
   productNameById: Record<string, string>;
 }) {
-  const href = enquiry ? whatsappHref(enquiry.phone) : null;
-  const statusLabel = enquiry
-    ? `${enquiry.status.toUpperCase()} ENQUIRY`
-    : "NEW ENQUIRY";
-  const labelTone =
-    !enquiry || enquiry.status === "new" ? "text-brand-red" : "text-taupe";
+  // Nothing selected (or `?view=` matched no row): one quiet sentence, no
+  // field labels and no input-shaped boxes. The surface is ivory, not the
+  // selected panel's stone: taupe on ivory measures 5.18:1 (WCAG AA) while
+  // taupe on stone measures 4.46:1 and fails, so the message keeps the
+  // requested taupe token on a surface that can carry it.
+  if (!enquiry) {
+    return (
+      <aside
+        id="enquiry-detail"
+        aria-label="Enquiry details"
+        className="scroll-mt-24 border border-hairline bg-ivory p-6 xl:p-8"
+      >
+        <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center">
+          <Mail
+            className="size-8 text-taupe"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-sm text-taupe">
+            Select an enquiry to view its details
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  const href = whatsappHref(enquiry.phone);
   const product =
-    (enquiry ? productNameById[enquiry.productId ?? ""] : null) ??
-    enquiry?.interest ??
-    (enquiry ? "—" : "[PRODUCT NAME HERE]");
+    productNameById[enquiry.productId ?? ""] ?? enquiry.interest ?? "—";
 
   return (
     <aside
@@ -54,15 +80,19 @@ export function EnquiryDetailPanel({
       className="scroll-mt-24 border border-hairline bg-stone p-6 xl:p-8"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className={`text-xs font-medium tracking-label ${labelTone}`}>
-          {statusLabel}
+        <span
+          className={`text-xs font-medium tracking-label ${
+            enquiry.status === "new" ? "text-brand-red" : "text-taupe"
+          }`}
+        >
+          {enquiry.status.toUpperCase()} ENQUIRY
         </span>
-        <span className="text-sm text-taupe">
-          {enquiry ? dateFormat.format(new Date(enquiry.createdAt)) : "[DATE HERE]"}
+        <span className="text-sm text-charcoal">
+          {dateFormat.format(new Date(enquiry.createdAt))}
         </span>
       </div>
       <h2 className="mt-2 font-heading text-2xl tracking-tight break-words text-charcoal">
-        {enquiry ? enquiry.name : "[CUSTOMER NAME HERE]"}
+        {enquiry.name}
       </h2>
 
       <div className="mt-4 space-y-2.5 border-y border-hairline py-4">
@@ -72,9 +102,7 @@ export function EnquiryDetailPanel({
             strokeWidth={1.5}
             aria-hidden="true"
           />
-          <span className="text-sm text-charcoal">
-            {enquiry ? enquiry.phone : "[PHONE HERE]"}
-          </span>
+          <span className="text-sm text-charcoal">{enquiry.phone}</span>
         </div>
         <div className="flex items-center gap-3">
           <Mail
@@ -83,7 +111,7 @@ export function EnquiryDetailPanel({
             aria-hidden="true"
           />
           <span className="break-all text-sm text-charcoal">
-            {enquiry ? (enquiry.email ?? "—") : "[EMAIL HERE]"}
+            {enquiry.email ?? "—"}
           </span>
         </div>
       </div>
@@ -96,11 +124,11 @@ export function EnquiryDetailPanel({
       </div>
 
       <div className="mt-4">
-        <p className="mb-2 text-xs font-medium tracking-label text-taupe">
+        <p className="mb-2 text-xs font-medium tracking-label text-charcoal">
           MESSAGE
         </p>
         <p className="rounded-lg border border-hairline bg-ivory/60 p-4 text-sm leading-relaxed break-words text-charcoal">
-          {enquiry ? enquiry.message : "[FULL MESSAGE HERE]"}
+          {enquiry.message}
         </p>
       </div>
 
@@ -138,39 +166,25 @@ export function EnquiryDetailPanel({
               Reply on WhatsApp
             </button>
           )}
-          {enquiry ? (
-            <a
-              href={`tel:${enquiry.phone}`}
-              className={buttonVariants({
-                variant: "outline",
-                className: "min-h-11 gap-2 px-5 tracking-label",
-              })}
-            >
-              <Phone className="size-4" strokeWidth={1.5} aria-hidden="true" />
-              Call
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className={buttonVariants({
-                variant: "outline",
-                className: "min-h-11 gap-2 px-5 tracking-label",
-              })}
-            >
-              <Phone className="size-4" strokeWidth={1.5} aria-hidden="true" />
-              Call
-            </button>
-          )}
+          <a
+            href={`tel:${enquiry.phone}`}
+            className={buttonVariants({
+              variant: "outline",
+              className: "min-h-11 gap-2 px-5 tracking-label",
+            })}
+          >
+            <Phone className="size-4" strokeWidth={1.5} aria-hidden="true" />
+            Call
+          </a>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-xs font-medium tracking-label text-taupe">
+          <span className="text-xs font-medium tracking-label text-charcoal">
             STATUS
           </span>
           <div className="flex-1">
             <EnquiryStatusSelect
-              enquiryId={enquiry ? enquiry.id : ""}
-              status={enquiry ? enquiry.status : null}
+              enquiryId={enquiry.id}
+              status={enquiry.status}
             />
           </div>
         </div>
