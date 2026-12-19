@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+
+import { checkPinCookie } from "@/lib/pin-middleware";
 
 import { ForgotPasswordForm } from "./forgot-password-form";
 
@@ -11,6 +14,10 @@ import { ForgotPasswordForm } from "./forgot-password-form";
  * right) over the centred stone card; the (admin) route-group layout keeps
  * the public Navbar/Footer off this route. The submit action is missing —
  * see the form's NEEDS-BACKEND note and docs/TASKS.md §6.
+ *
+ * Phase 13k: this sub-route sits under /admin/login and is exempted from the
+ * proxy's session redirect, so it carries the same PIN-gate guard as the
+ * login page — it must not render before the PIN is verified.
  */
 
 export const metadata: Metadata = {
@@ -20,7 +27,16 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function ForgotPasswordPage() {
+// Same route-segment config as the login page: the PIN guard reads request
+// cookies, so this route is request-bound under Next 16 cacheComponents.
+export const instant = false;
+
+export default async function ForgotPasswordPage() {
+  const pinVerified = await checkPinCookie();
+  if (!pinVerified) {
+    redirect("/admin/gate");
+  }
+
   return (
     <>
       <header className="w-full">
