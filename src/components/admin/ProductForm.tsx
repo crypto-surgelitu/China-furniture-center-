@@ -58,6 +58,53 @@ const AVAILABILITY_OPTIONS: readonly {
 
 const LABEL_CLASSES = "mb-2 block text-xs font-medium tracking-label text-charcoal";
 const INPUT_CLASSES = "h-11 bg-ivory px-3.5 placeholder:text-taupe";
+
+/**
+ * Specification fields (Phase 13p). The public product page reads these keys
+ * out of the product's `specification` record; the backend contract already
+ * accepts and persists that record (productInputSchema.specification) — the
+ * form simply never exposed it, so owners could not change the page's spec
+ * rows. Keys must match ProductDetails' SPEC_ROWS one for one. All optional:
+ * a blank field is stored as "no value" and the public page drops the row.
+ */
+const SPEC_FIELDS = [
+  { key: "dimensions", label: "Dimensions", placeholder: "e.g. 220 × 95 × 85 cm" },
+  { key: "material", label: "Material", placeholder: "e.g. Kiln-dried hardwood" },
+  { key: "colour", label: "Colour", placeholder: "e.g. Ivory bouclé" },
+  {
+    key: "seating_capacity",
+    label: "Seating capacity",
+    placeholder: "e.g. 3 seater",
+  },
+  { key: "finish", label: "Finish", placeholder: "e.g. Hand-rubbed walnut" },
+] as const;
+
+/** Stored spec values may be strings or numbers — text inputs need strings. */
+function specFieldText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+/**
+ * Build the `specification` record for save: the 5 documented keys follow
+ * "blank means no value" (so a cleared field is removed, not stored as an
+ * empty string), while any other keys already on the record are left alone —
+ * the form updates only what it owns (Phase 13p).
+ */
+function buildSpecification(
+  existing: Record<string, unknown> | null | undefined,
+  values: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  const next: Record<string, unknown> = { ...(existing ?? {}) };
+  for (const field of SPEC_FIELDS) {
+    const raw = values?.[field.key];
+    const text = typeof raw === "string" ? raw.trim() : "";
+    if (text.length > 0) next[field.key] = text;
+    else delete next[field.key];
+  }
+  return Object.keys(next).length > 0 ? next : null;
+}
 const SELECT_CLASSES =
   "h-11 w-full rounded-lg border border-input bg-ivory px-3.5 text-base text-charcoal transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
 
@@ -126,6 +173,13 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
       oldPrice: product?.oldPrice ?? "",
       availability: product?.availability ?? undefined,
       status: product?.status ?? "draft",
+      specification: {
+        dimensions: specFieldText(product?.specification?.dimensions),
+        material: specFieldText(product?.specification?.material),
+        colour: specFieldText(product?.specification?.colour),
+        seating_capacity: specFieldText(product?.specification?.seating_capacity),
+        finish: specFieldText(product?.specification?.finish),
+      },
     },
   });
 
@@ -134,11 +188,20 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
     setPending(true);
     setFormError(null);
     setSaved(false);
+    // Blank spec inputs mean "no value" — they must not be stored as empty
+    // strings, and unowned record keys survive a save (Phase 13p).
+    const payload: ProductPayload = {
+      ...values,
+      specification: buildSpecification(
+        mode === "edit" ? product.specification : null,
+        values.specification,
+      ),
+    };
     try {
       const result =
         mode === "edit"
-          ? await updateProduct({ productId: product.id, ...values })
-          : await createProduct(values);
+          ? await updateProduct({ productId: product.id, ...payload })
+          : await createProduct(payload);
       if (!result.ok) {
         setFormError(result.error.message);
         return;
@@ -365,6 +428,32 @@ export function ProductForm({ mode, categories, product }: ProductFormProps) {
             id="categoryId-error"
             message={errors.categoryId?.message}
           />
+        </div>
+      </AdminCard>
+
+      <AdminCard className="p-6 md:p-8">
+        <h2 className="font-heading text-2xl tracking-tight text-charcoal">
+          Specifications
+        </h2>
+        <p className="mt-2 text-sm text-taupe">
+          Optional. A blank field is left off the product page.
+        </p>
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {SPEC_FIELDS.map((field) => (
+            <div key={field.key}>
+              <label htmlFor={`spec-${field.key}`} className={LABEL_CLASSES}>
+                {field.label}
+              </label>
+              <Input
+                id={`spec-${field.key}`}
+                type="text"
+                placeholder={field.placeholder}
+                maxLength={200}
+                className={INPUT_CLASSES}
+                {...register(`specification.${field.key}`)}
+              />
+            </div>
+          ))}
         </div>
       </AdminCard>
 

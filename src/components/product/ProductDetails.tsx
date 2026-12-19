@@ -1,5 +1,3 @@
-import Image from "next/image";
-
 import { FadeRise } from "@/components/home/fade-rise";
 import type { Product } from "@/features/products/types";
 
@@ -7,14 +5,16 @@ import type { Product } from "@/features/products/types";
  * Product details — Stitch export (project 5487036220347946674, screen
  * f2f1022b58004413b1ab39a68cff7c50): the warm-stone band with the export's
  * stacked sections — "Craftsmanship & Details" (h2 + description) and
- * "Specifications" (h3 + a hairline-divided definition list) — then the
- * export's 2 lifestyle photos in a 4:3 row. No tabs and no "Care
- * Instructions" (owner 2026-12-14: export sections only).
+ * "Specifications" (h3 + a hairline-divided definition list). No tabs and no
+ * "Care Instructions" (owner 2026-12-14: export sections only).
  *
- * Phase 3.2 (owner wiring): with a `product`, the first description paragraph
- * and the specification rows render the real catalogue data (spec keys:
- * dimensions, material, colour, seating_capacity, finish — null values drop
- * their row). Without data the export copy and placeholder rows stay.
+ * Phase 13p (owner bug sweep): this band renders ONLY admin-controlled data.
+ * The export's hardcoded marketing paragraphs, its bracketed placeholder rows
+ * and its 2 static lifestyle photos were fake content the owner could not
+ * edit — all three are gone. Spec rows come from the product's `specification`
+ * field (admin-editable since Phase 13p via the product form) and a row with
+ * no value is not rendered at all; a product with neither description nor
+ * specs renders no band.
  */
 
 const SPEC_ROWS = [
@@ -25,88 +25,60 @@ const SPEC_ROWS = [
   { key: "finish", label: "Finish" },
 ] as const;
 
-const FALLBACK_DESCRIPTION =
-  "Designed for quiet permanence, this piece balances architectural proportion with tactile warmth. Every curve is hand-tailored over a kiln-dried hardwood frame, offering deep, supportive seating suited to both private residences and executive lounges.";
-
-const lifestyleImages = [
-  {
-    src: "/images/product-lifestyle-01.webp",
-    alt: "A serene, editorial luxury living room featuring a sculptural ivory sofa beside a travertine plinth table and tall sheer linen curtains. Warm afternoon sunlight casts soft architectural shadows across limestone flooring, evoking a calm gallery-like atmosphere.",
-  },
-  {
-    src: "/images/product-lifestyle-02.webp",
-    alt: "An intimate corner of a contemporary showroom displaying a walnut-framed armchair, ceramic vessel, and textured bouclé sofa against a warm stone wall. Soft natural light highlights the tactile materiality and restrained minimalist composition.",
-  },
-] as const;
+/** A spec value is text only when the admin actually entered one. */
+function specText(value: unknown): string | null {
+  if (typeof value === "string" && value.trim().length > 0) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return null;
+}
 
 export function ProductDetails({ product }: { product?: Product | null }) {
   const description =
-    product?.description && product.description.length > 0
+    product?.description && product.description.trim().length > 0
       ? product.description
-      : FALLBACK_DESCRIPTION;
+      : null;
 
   const specValues = product?.specification ?? null;
+  const specRows = SPEC_ROWS.map((row) => ({
+    label: row.label,
+    text: specText(specValues?.[row.key]),
+  })).filter((row) => row.text !== null);
+
+  // Nothing admin-controlled to show: no fake copy, no empty section.
+  if (description === null && specRows.length === 0) return null;
 
   return (
     <section className="border-y border-border bg-secondary">
       <FadeRise>
         <div className="mx-auto max-w-content px-6 py-16 md:py-24">
           <div className="mb-16 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
-            <div className="lg:col-span-6">
+            <div className={specRows.length > 0 ? "lg:col-span-6" : "lg:col-span-12"}>
               <h2 className="mb-5 font-heading text-3xl tracking-tight text-foreground md:text-4xl">
                 Craftsmanship &amp; Details
               </h2>
-              <p className="mb-5 text-lg text-foreground">{description}</p>
-              <p className="text-foreground">
-                Available in a curated selection of natural weaves and sustainably
-                sourced timber finishes. Our showroom specialists are available to
-                assist with custom dimensions, fabric swatches, and bespoke project
-                requirements.
-              </p>
+              {description !== null ? (
+                <p className="text-lg text-foreground">{description}</p>
+              ) : null}
             </div>
-            <div className="lg:col-span-6">
-              <h3 className="mb-6 font-heading text-2xl tracking-tight text-foreground">
-                Specifications
-              </h3>
-              <dl className="divide-y divide-border border-y border-border">
-                {SPEC_ROWS.map((row) => {
-                  const value = specValues?.[row.key];
-                  const text =
-                    typeof value === "string" && value.length > 0
-                      ? value
-                      : typeof value === "number"
-                        ? String(value)
-                        : null;
-                  if (specValues !== null && text === null) return null;
-                  return (
-                    <div key={row.key} className="grid grid-cols-2 gap-4 py-4">
+            {specRows.length > 0 ? (
+              <div className="lg:col-span-6">
+                <h3 className="mb-6 font-heading text-2xl tracking-tight text-foreground">
+                  Specifications
+                </h3>
+                <dl className="divide-y divide-border border-y border-border">
+                  {specRows.map((row) => (
+                    <div key={row.label} className="grid grid-cols-2 gap-4 py-4">
                       <dt className="text-xs font-medium uppercase tracking-label text-foreground">
                         {row.label}
                       </dt>
                       <dd className="text-right font-body text-foreground">
-                        {text ?? "[VALUE HERE]"}
+                        {row.text}
                       </dd>
                     </div>
-                  );
-                })}
-              </dl>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {lifestyleImages.map((image) => (
-              <div
-                key={image.src}
-                className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border"
-              >
-                <Image
-                  src={image.src}
-                  alt={image.alt}
-                  fill
-                  sizes="(min-width: 768px) 50vw, 100vw"
-                  className="object-cover"
-                />
+                  ))}
+                </dl>
               </div>
-            ))}
+            ) : null}
           </div>
         </div>
       </FadeRise>

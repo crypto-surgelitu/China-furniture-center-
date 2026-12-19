@@ -123,9 +123,11 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   };
 
   // Real gallery list (Phase 3.4): product_images rows, normalised for
-  // <Image>. `undefined` (no rows and no cover) keeps the static fallback
-  // inside ProductGallery — a configured product never borrows another
-  // piece's photos (audit rule), an unconfigured site keeps the Phase-2 look.
+  // <Image>. A configured product renders ONLY its own photos — a product
+  // with one image shows one, and a product with none gets the neutral "No
+  // image" panel (Phase 13p: the static Phase-2 set must never appear on a
+  // real product page; only the `!hasSupabase` placeholder branch below may
+  // use it).
   const galleryImages =
     product.images.length > 0
       ? product.images.map((src) => ({
@@ -139,7 +141,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
               alt: product.name,
             },
           ]
-        : undefined;
+        : [];
 
   return (
     <main>
