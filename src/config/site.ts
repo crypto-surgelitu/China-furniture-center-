@@ -5,9 +5,15 @@ import { env } from "@/lib/env";
  * NEXT_PUBLIC_SITE_URL wins when configured (read only through src/lib/env.ts,
  * AGENTS §7); otherwise the owner's production domain. Trailing slashes are
  * stripped so `${SITE_BASE_URL}/path` never doubles the slash.
+ *
+ * Phase 13h: the fallback was the placeholder `https://foshanfurniture.com`,
+ * which leaked into canonical URLs, og:url, robots.txt's Sitemap line and every
+ * JSON-LD `url` whenever the env var was unset (it was unset on Vercel until
+ * recently). It is now the real canonical domain so no code path can ever emit
+ * the placeholder.
  */
 export const SITE_BASE_URL = (
-  env.NEXT_PUBLIC_SITE_URL || "https://foshanfurniture.com"
+  env.NEXT_PUBLIC_SITE_URL || "https://chinafurniturecenter.com"
 ).replace(/\/+$/, "");
 
 export const siteConfig = {

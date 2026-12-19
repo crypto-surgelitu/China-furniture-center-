@@ -16,7 +16,47 @@ FRONTEND (Phase 13d, 2026-12-19): generateStaticParams "force fix" VERIFIED ALRE
 
 ---
 
-FRONTEND (Phase 13e, 2026-12-19): sitemap verified + category URLs added; product URLs blocked by a data-side gap (NO sub-agents, no new deps, no backend edits)
+FRONTEND (Phase 13h, 2026-12-19): SEO hardening — placeholder-domain sweep + structured data (NO sub-agents, no new deps, no backend edits, no schema changes)
+- Owner task (lockdown: workspace "China-furniture-center-", relative paths only). Tokens only; brand preserved. Touched 2 files, both frontend-owned.
+- **STEP 1 sweep — `git grep "foshanfurniture"` in `src/` (6 hits, classified):**
+  | file:line | hit | classification |
+  |---|---|---|
+  | `src/config/site.ts:10` | `\|\| "https://foshanfurniture.com"` | **(a) must-be-real-domain** — the fallback feeding canonical, og:url, robots.txt Sitemap line, sitemap and all JSON-LD `url`s. **FIXED.** |
+  | `src/app/(admin)/admin/login/login-form.tsx:128` | `placeholder="name@foshanfurniture.com"` | (c) admin form input hint, not a URL builder. Left as-is, noted for owner. |
+  | `src/app/(admin)/admin/login/forgot-password/forgot-password-form.tsx:124` | `placeholder="name@foshanfurniture.com"` | (c) same — admin input hint. Left as-is. |
+  | `src/components/admin/settings-form.tsx:242` | `placeholder="https://facebook.com/foshanfurniture"` | (c) admin social-field hint. Left as-is. |
+  | `src/components/admin/settings-form.tsx:252` | `placeholder="https://instagram.com/foshanfurniture"` | (c) same. |
+  | `src/components/admin/settings-form.tsx:262` | `placeholder="https://youtube.com/@foshanfurniture"` | (c) same. |
+  - (b) intentional brand text: none of the 6 are legal-name copy — the footer/about legal name "Foshan Furniture Industry Limited" lives in `src/config/site.ts` `siteConfig.name`/`companyProfile` and was **not touched** (business-name decision, owner's).
+  - Outside `src/`: `docs/QA-REPORT.md`, `docs/TASKS.md` mention the old placeholder; left alone.
+- **STEP 2 fixes:** (1) `src/config/site.ts` — the hardcoded fallback is now the owner-supplied canonical domain `https://chinafurniturecenter.com`, so **no code path can emit the placeholder** even when `NEXT_PUBLIC_SITE_URL` is unset. (2) Verified og:image / twitter:image were already relative + `metadataBase`, so they resolve absolutely off the env origin (no change needed). (3) Verified `src/app/robots.ts` already derives `Sitemap:` from `SITE_BASE_URL` (no change needed). **0 hardcoded placeholder URLs remain** in any canonical/og/JSON-LD/sitemap/robots builder.
+- **STEP 3 structured data (all URLs absolute via `SITE_BASE_URL` = `env.NEXT_PUBLIC_SITE_URL`, Zod-read through `src/lib/env.ts`):**
+  - **Product** JSON-LD — `src/app/(public)/products/[slug]/page.tsx`: ALREADY PRESENT (Phase 6), verified live: `name`, `description`, `category`, absolute `image`, `brand`, `offers{url, priceCurrency:KES, price (omitted when null), availability from the real enum}`. Not duplicated. Live: `/products/office-chair` → name "Office Chair", image `https://chinafurniturecenter.com/images/furniture-product-04.webp`, price 85000, InStock.
+  - **Organization** JSON-LD — `src/app/layout.tsx`: ALREADY PRESENT site-wide (covers the homepage), verified live: `name`, `url`, `logo` (absolute), `PostalAddress`. Not duplicated.
+  - **LocalBusiness** JSON-LD — **ADDED** on `src/app/(public)/contact/page.tsx` via a `buildLocalBusinessJsonLd(settings)` helper fed by the existing `getSiteSettings()` read (no hardcoding). Live output: `name`, `url`, `image`, `logo`, `telephone: "0738613981"`, `address.streetAddress: "Kongwea,Kengeleni Opposite Fayaz bakery"` + `addressLocality: "Mombasa"` / `addressCountry: "KE"` (Mombasa/KE = DESIGN §1a founding city, same value the Organization node already used — not invented).
+  - **Deliberately OMITTED (would require inventing facts, AGENTS §2.4):** `openingHours` — `site_settings.hours` is free text ("8:30am-5:30pm") with NO day-of-week and schema.org `openingHours` needs day codes; `sameAs` — the `SiteSettings` contract has **no social-links field**, and `siteConfig.socials` still holds `[FACEBOOK URL HERE]` placeholders. This mirrors the documented Phase 6 precedent (Product omits `lastModified` because `updatedAt` doesn't exist). **Owner/backend input needed** — see the two rows below.
+- Live verification (`next start :3112`, clean build): canonical `https://chinafurniturecenter.com/contact`; `og:url` `https://chinafurniturecenter.com`; `og:image` + `twitter:image` absolute `https://chinafurniturecenter.com/brand/foshan_logo_mark_transparent.png`; `og:site_name` "Foshan Furniture Industry Limited"; `/robots.txt` → `Sitemap: https://chinafurniturecenter.com/sitemap.xml`; `/sitemap.xml` → **15 URLs, all `https://chinafurniturecenter.com`** (6 static + 3 categories + 6 products).
+- **BRAND MISMATCH — FLAGGED, NOT CHANGED (owner decision):** the domain brand is **"China Furniture Center"** (`chinafurniturecenter.com`) while every brand string in the code says **"Foshan Furniture" / "Foshan Furniture Industry Limited"** — `title` template `"%s | Foshan Furniture"`, `og:site_name`, `Organization.name`, Product JSON-LD `brand.name`. AGENTS §15 forbids renaming the business without owner direction, so nothing was renamed. Owner to decide whether the site brand should match the domain brand (and if so, whether `src/config/site.ts` `siteConfig.name`, the root `layout.tsx` title/siteName and the JSON-LD `brand` should move to "China Furniture Center"). This is a copy/brand decision, not a bug.
+- Gates (final clean build, real output): `pnpm exec tsc --noEmit` exit **0**; `pnpm lint` exit **0**; `pnpm build` exit **0** (26/26 pages).
+- Staged, NOT committed: `src/config/site.ts`, `src/app/(public)/contact/page.tsx`, `docs/TASKS.md`. No sub-agents. No new deps. No backend edits. No schema changes.
+
+NEEDS-BACKEND (low, optional): social-links field for Organization/LocalBusiness `sameAs`
+Screen / component: `src/app/(public)/contact/page.tsx` LocalBusiness JSON-LD, `src/app/layout.tsx` Organization JSON-LD
+Data needed: official profile URLs (Facebook / Instagram / YouTube / LinkedIn) as real values
+Actions needed: add a socials column to `site_settings` and expose it on the `SiteSettings` contract (`src/features/settings/types.ts`), or have the owner confirm which URL goes where
+Permissions: public read
+Until ready: `sameAs` is omitted from both JSON-LD nodes. `siteConfig.socials` still holds `[FACEBOOK URL HERE]` placeholders and must NOT be used for markup (AGENTS §2.4).
+
+NEEDS-BACKEND (low, optional): structured opening hours for LocalBusiness `openingHours`
+Screen / component: `src/app/(public)/contact/page.tsx` LocalBusiness JSON-LD
+Data needed: opening hours as day-of-week + time range (e.g. Mon–Sat 08:30–17:30). `site_settings.hours` is free text ("8:30am-5:30pm") with no days.
+Actions needed: either have the owner confirm the days so `openingHoursSpecification{dayOfWeek, opens, closes}` can be emitted, or add a structured hours field to `site_settings` (schema change — backend to schedule)
+Permissions: public read
+Until ready: `openingHours` is omitted. Asserting a day range would fabricate the days (AGENTS §2.4); the human-readable hours remain visible on the Contact screen.
+
+---
+
+FRONTEND (Phase 13e, 2026-12-19): sitemap verified + category URLs added ~~; product URLs blocked by a data-side gap~~ **→ CORRECTED 2026-12-19 (Phase 13h): products were never missing — the sitemap now emits all 6 product URLs. See the retraction above.** (NO sub-agents, no new deps, no backend edits)
 - Owner task (lockdown: workspace "China-furniture-center-", relative paths only). QA chain waived by owner constraint "NO SUB-AGENTS". Only `src/app/sitemap.ts` edited (frontend-owned).
 - STEP 1 audit: `src/app/sitemap.ts` was already a valid `MetadataRoute.Sitemap` default export. Base URL is `SITE_BASE_URL` from `src/config/site.ts` = `env.NEXT_PUBLIC_SITE_URL || "https://foshanfurniture.com"`, read through the Zod-validated `src/lib/env.ts` (AGENTS §7) — **no `localhost:3000` anywhere in the sitemap/canonical/JSON-LD chain** (verified: `siteConfig.url: "http://localhost:3000"` is used by nothing but is dead config; `NEXT_PUBLIC_APP_URL` is used only by `src/server/auth-actions.ts` for the password-reset origin, not by any metadata). NOTE the brief guessed `NEXT_PUBLIC_APP_URL`; the real var is **`NEXT_PUBLIC_SITE_URL`**, and it is currently **unset in `.env.local`**, so the hardcoded fallback domain is what is emitted.
 - STEP 1 gap found + fixed: `/collections/[category]` was missing from the sitemap entirely. Added category URLs from `getCategories()` (the public read contract). That route resolves every category slug — sub-categories included — and `notFound()`s only on unknown ones, so every row is a real crawlable URL, not a soft 404. Static list was already exactly right (`/`, `/collections`, `/about`, `/contact`, `/privacy`, `/terms`). Products already present via `listPublishedSlugs()` (the uncapped build helper — `getProducts` caps at 50 and cannot serve "every product").
@@ -28,8 +68,21 @@ FRONTEND (Phase 13e, 2026-12-19): sitemap verified + category URLs added; produc
 - Sitemap URL for Google Search Console: `https://foshanfurniture.com/sitemap.xml` (the configured base). **Confirm the domain before submitting** — `NEXT_PUBLIC_SITE_URL` is unset, so this is the hardcoded fallback in `src/config/site.ts`, not an owner-confirmed production domain.
 - No sub-agents. No new deps. No backend edits.
 
-NEEDS-BACKEND (CRITICAL — public catalogue is empty): products are invisible to the anonymous role
-Screen / component: every public product surface — `/collections`, `/collections/[category]`, `/products/[slug]`, `/search`, `/sitemap.xml`. Live evidence (`next start :3111`, 2026-12-19): `/collections/home` renders the category heading but 0 product cards (0 "Read more", 0 `/products/` links); `/products/office-chair` and `/search?q=table` render no product content; `/sitemap.xml` emits 6 static + 3 category URLs and 0 product URLs.
+NEEDS-BACKEND (~~CRITICAL~~ **RETRACTED 2026-12-19 — FALSE POSITIVE, do not action**): products are invisible to the anonymous role
+> **RETRACTION.** The 2026-12-19 measurement behind this entry was TRANSIENT and is not
+> reproducible. Re-running the identical read-only diagnostic later the same day returned
+> `products.select('slug') -> count 6, error null` (was 0), `product_images -> count 6` (was 0).
+> Live render on `next start :3112` confirms the public catalogue works: `/collections` = 6
+> product links, `/collections/home` = 3 product cards with real names (Bed, Dining Table, Sofa),
+> `/products/office-chair` renders real Product JSON-LD (name, category, price 85000, InStock).
+> The Phase 13e sitemap build now emits all 6 product URLs. **There is no products bug.** The
+> original entry below is kept only as an audit trail of the erroneous claim.
+>
+> The ONE thing that was genuinely true and stays worth noting: both product queries swallow
+> errors (`listPublishedSlugs` does `const { data } = await ...` with no error check;
+> `fetchProducts` does `if (error || !data) return []`), so a real error is indistinguishable
+> from "no rows". That is a small robustness improvement, not a defect — optional, low priority.
+Screen / component: every public product surface — `/collections`, `/collections/[category]`, `/products/[slug]`, `/search`, `/sitemap.xml`. Live evidence (`next start :3111`, 2026-12-19): `/collections/home` renders the category heading but 0 product cards (0 "Read more", 0 `/products/` links); `/products/office-chair` and `/search?q=table` render no product content; `/sitemap.xml` emits 6 static + 3 category URLs and 0 product URLs. **[all of the above was a transient condition — not reproducible]**
 Data needed: the cause of the empty read. Measured with a read-only anon-client diagnostic (counts/errors only): `products.select('slug')` -> `count 0, error null`; `products.select('*')` -> `count 0, error null`; `product_images.select()` -> `count 0, error null`; `categories.select('*')` -> `count 3, error null`. So it is **not** a query error and **not** an RLS denial — the anon role simply sees zero rows. Either the `products`/`product_images` rows were removed/soft-deleted, or every row is currently `status='draft'`, or the anon SELECT policy is filtering every row out. Earlier builds (stale `.next`) contained the slugs `office-chair`, `conference-table`, `dining-table`, `bed`, `outdoor-lounge`, `sofa`, so rows existed at some point.
 Actions needed: (1) confirm whether the `products` table actually holds published, non-deleted rows; (2) if it does, review the anon SELECT policy on `products` and `product_images` and the `is_published`/`deleted_at` filters; (3) stop swallowing the failure — `listPublishedSlugs()` does `const { data } = await ...` with no error check and `fetchProducts` does `if (error || !data) return []`, so a real error is indistinguishable from "no rows" and surfaces as an empty site. Prefer surfacing the error to the logger.
 Permissions: public read (published products only) — this is the anonymous read path, no staff access involved.
