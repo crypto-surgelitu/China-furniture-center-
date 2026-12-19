@@ -18,11 +18,25 @@ import { siteConfig } from "@/config/site";
  */
 
 // Pairing of image to route; the label is looked up from siteConfig below so a
-// navLinks edit renames the tile too.
+// navLinks edit renames the tile too. Order is the MAPPING TABLE order
+// (Phase 13i: owner photos, converted to 4:5 WebP — left to right home, office,
+// outdoor). Alt text names the collection so each image stays meaningful.
 const tiles = [
-  { href: "/collections/home", image: "/images/tile-home.webp" },
-  { href: "/collections/office", image: "/images/tile-office.webp" },
-  { href: "/collections/outdoor", image: "/images/tile-outdoor.webp" },
+  {
+    href: "/collections/home",
+    image: "/images/home-furniture.webp",
+    alt: "Home furniture collection",
+  },
+  {
+    href: "/collections/office",
+    image: "/images/office-furniture.webp",
+    alt: "Office furniture collection",
+  },
+  {
+    href: "/collections/outdoor",
+    image: "/images/outdoor-furniture.webp",
+    alt: "Outdoor & more furniture collection",
+  },
 ] as const;
 
 export function CategoryTiles() {
@@ -45,7 +59,7 @@ export function CategoryTiles() {
                     <div className="relative aspect-[4/5] overflow-hidden bg-secondary">
                       <Image
                         src={tile.image}
-                        alt=""
+                        alt={tile.alt}
                         fill
                         sizes="(min-width: 768px) 33vw, 100vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-105"
