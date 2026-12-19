@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, CircleAlert, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,6 @@ import { verifyPin } from "@/server/pin-actions";
  */
 
 export function GateForm() {
-  const router = useRouter();
   const [pin, setPin] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -41,14 +39,18 @@ export function GateForm() {
         return;
       }
 
-      // Cookie set server-side by verifyPin() — the login page's guard now
-      // passes on the next request. Reset the local state first: Next's
-      // instant-navigation cache can keep this tree alive, and a stale
-      // "Verifying…" + leftover PIN must never resurface when the visitor
-      // returns to the gate (e.g. after sign-out).
+      // Phase 13o: full-document navigation, not router.push(). The App
+      // Router's client cache can replay an earlier soft redirect from
+      // /admin/login to /admin/gate (the same cached-redirect bounce fixed
+      // for signOut in Phase 12d), making a correct first PIN look ignored
+      // even though verifyPin() already set the cookie. A document request
+      // bypasses that cache and sends the fresh cookie straight to the login
+      // page's server guard; replace() also keeps the gate out of history.
+      // Resetting local state first prevents a stale "Verifying…" + leftover
+      // PIN from resurfacing on back navigation.
       setPin("");
       setPending(false);
-      router.push("/admin/login");
+      window.location.replace("/admin/login");
     } catch {
       // Transport failure only — the message stays generic (AGENTS.md §7).
       setErrorMessage("Verification failed. Please try again.");
