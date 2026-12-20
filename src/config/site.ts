@@ -13,7 +13,7 @@ import { env } from "@/lib/env";
  * the placeholder.
  */
 export const SITE_BASE_URL = (
-  env.NEXT_PUBLIC_SITE_URL || "https://chinafurniturecenter.com"
+  env.NEXT_PUBLIC_SITE_URL || "https://chinafurniturecentre.com"
 ).replace(/\/+$/, "");
 
 export const siteConfig = {
