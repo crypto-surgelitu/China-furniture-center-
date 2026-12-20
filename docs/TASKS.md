@@ -1735,3 +1735,11 @@ Scope: Added the root skip link/main targets, named admin and public data tables
 Backend handoff: none
 Verification: `pnpm lint` and `pnpm typecheck` passed.
 Leaked password protection unavailable on Supabase Free tier. Mitigated by server-side Zod password strength validation in auth actions. Upgrade to Pro to enable
+
+FRONTEND: Vercel Web Analytics wiring (Phase 13q)
+Owner: frontend | Status: done (one verification step blocked)
+Scope: Installed exactly one new dependency `@vercel/analytics` 2.0.1 via pnpm (pnpm-lock.yaml updated; no package-lock.json/yarn.lock created). Rendered `<Analytics />` once in the ROOT layout `src/app/layout.tsx` (import from `@vercel/analytics/next`, rendered as the last child inside `<body>`). Root-layout-only: no duplicate in nested layouts. Sentry setup, metadata, fonts, JSON-LD and body/html untouched (2-line diff). Domain-agnostic: no env var added.
+Verification: `pnpm exec tsc --noEmit` = 0, `pnpm lint` = 0, `pnpm build` = 0 (all 27 routes emitted; product/admin render modes unchanged, ◐/ƒ preserved).
+BLOCKED: Playwright checks and screenshots (p13q-01-analytics-present.png, p13q-02-admin-no-error.png) not captured — `next dev` exits code 1 immediately after "✓ Ready" in this environment (nothing ever listens on :3000). Owner decision 2026-12-20: stage without screenshots. To close later: serve the app on :3000, assert the Vercel Analytics script/beacon in the rendered HTML of `/`, assert 0 console errors on `/admin/gate`, 0 horizontal overflow at 1440/390.
+Note: the analytics beacon may be suppressed in dev; live dashboard data only appears after a PRODUCTION deploy receives real traffic — "no data in the dashboard yet" is not a failure.
+Staged: package.json, pnpm-lock.yaml, src/app/layout.tsx. Not committed. Screenshots missing (see BLOCKED above).
