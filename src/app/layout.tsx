@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Inter } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 
 import { SITE_BASE_URL } from "@/config/site";
 import { env } from "@/lib/env";
@@ -110,6 +111,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
         {children}
+        <Analytics />
       </body>
     </html>
   );
