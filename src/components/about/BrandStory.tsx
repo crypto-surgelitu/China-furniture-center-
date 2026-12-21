@@ -37,7 +37,7 @@ export function BrandStory() {
                 Founded in 2012 in Mombasa, Kenya, Foshan Furniture Industry
                 Limited is an integrated furniture company specializing in
                 design, manufacturing, and sales. Operating under the China
-                Furniture Center banner, we bridge architectural sensibility
+                Furniture Centre banner, we bridge architectural sensibility
                 with dependable, large-scale production.
               </p>
               <p className="text-lg text-foreground">

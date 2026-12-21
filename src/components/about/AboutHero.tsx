@@ -43,7 +43,7 @@ export function AboutHero() {
               About us
             </p>
             <h1 className="font-heading text-5xl tracking-tight text-primary-foreground md:text-6xl">
-              China Furniture Center
+              China Furniture Centre
               <span className="block">Foshan Furniture Industry Limited</span>
             </h1>
           </div>

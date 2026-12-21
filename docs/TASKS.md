@@ -1743,3 +1743,20 @@ Verification: `pnpm exec tsc --noEmit` = 0, `pnpm lint` = 0, `pnpm build` = 0 (a
 BLOCKED: Playwright checks and screenshots (p13q-01-analytics-present.png, p13q-02-admin-no-error.png) not captured — `next dev` exits code 1 immediately after "✓ Ready" in this environment (nothing ever listens on :3000). Owner decision 2026-12-20: stage without screenshots. To close later: serve the app on :3000, assert the Vercel Analytics script/beacon in the rendered HTML of `/`, assert 0 console errors on `/admin/gate`, 0 horizontal overflow at 1440/390.
 Note: the analytics beacon may be suppressed in dev; live dashboard data only appears after a PRODUCTION deploy receives real traffic — "no data in the dashboard yet" is not a failure.
 Staged: package.json, pnpm-lock.yaml, src/app/layout.tsx. Not committed. Screenshots missing (see BLOCKED above).
+
+FRONTEND: New-domain migration verification sweep (Phase 13r)
+Owner: frontend | Status: done (zero fixes required)
+Scope: Read-only grep sweep of the whole tree (src/, next.config.ts, sentry configs, .env*, public/, docs) for hardcoded references to the pre-migration domain (see the historical Phase 6 entries above for the old literal), plus Sentry allowUrls/denyUrls/tunnelRoute, CORS/allowedOrigins, BASE_URL/API_URL patterns and og:url/canonical/alternate metadata.
+Result: (A) MUST FIX = 0 hits — no code, config, asset or env template references the old domain. All canonical/og:url/JSON-LD/sitemap/robots URLs derive from SITE_BASE_URL (src/config/site.ts:16), whose fallback is already the new domain and which prefers NEXT_PUBLIC_SITE_URL. Sentry DSNs are env-driven via src/lib/env.ts (domain-agnostic; untouched). No Sentry URL filters and no CORS config exist. (C) NO ACTION = all remaining hits (SITE_BASE_URL / NEXT_PUBLIC_SUPABASE_URL / R2_PUBLIC_BASE_URL references, all env-driven).
+(B) OPTIONAL = 5 hits, all in this file (historical Phase 6 verification log lines 30/104/106/110/111), left UNCHANGED: they are dated records of verifications actually run against the then-live domain and one is an owner-decision record (the brand-mismatch flag). Rewriting them would falsify history. Owner decision 2026-12-21: leave as-is (no consistency rewrite).
+Verification: `pnpm exec tsc --noEmit` = 0, `pnpm lint` = 0, `pnpm build` = 0 (27 routes, render modes unchanged). Re-grep confirms 0 old-domain hits in code/config.
+Note: the brand-mismatch decision at line 111 is now sharper — the new domain uses the "Centre" spelling while all brand strings say "Foshan Furniture". Still an owner copy/brand decision, not a bug.
+
+FRONTEND: UI copy scrub — old spelling to "Centre" (Phase 13s)
+Owner: frontend | Status: done
+Scope: Case-insensitive sweep of src/ for "chinafurniturecenter", "china furniture center" and "furniture center" (run-together form: 0 hits). Two hits, both About-page UI copy, both (A) MUST FIX:
+- src/components/about/AboutHero.tsx:46 — h1 headline "China Furniture Center" -> "China Furniture Centre"
+- src/components/about/BrandStory.tsx:40 — paragraph "…under the China Furniture Center banner…" -> "…China Furniture Centre banner…"
+Untouched (C): legal entity name "Foshan Furniture Industry Limited" (DESIGN.md §1a) everywhere, all CSS utility classes (text-center etc.), the repo folder name, and the historical TASKS.md lines (owner decision 2026-12-21).
+Verification: `pnpm exec tsc --noEmit` = 0, `pnpm lint` = 0, `pnpm build` = 0 (27 routes, render modes unchanged). Re-grep: 0 hits for all three patterns in src/.
+Note: this does NOT resolve the line-111 brand decision — only the domain spelling is now consistent; "Foshan Furniture" vs the domain brand remains an owner call.
